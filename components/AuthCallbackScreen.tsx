@@ -1,11 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Loader2, XCircle } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
+import { TRANSLATIONS } from '../constants';
+import { getStoredLanguage } from '../utils/storage';
 
 export const AuthCallbackScreen: React.FC = () => {
-  const [message, setMessage] = useState('Completing sign in...');
+  const language = getStoredLanguage();
+  const t = TRANSLATIONS[language];
+  const navigate = useNavigate();
+
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const hasHandledCallback = useRef(false);
+
+  useEffect(() => {
+    document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+    document.documentElement.lang = language;
+  }, [language]);
 
   useEffect(() => {
     if (hasHandledCallback.current) return;
@@ -23,40 +35,52 @@ export const AuthCallbackScreen: React.FC = () => {
           hashParams.get('error');
 
         if (oauthError) {
-          setMessage(decodeURIComponent(oauthError));
+          setErrorMessage(decodeURIComponent(oauthError));
           return;
         }
 
         const code = queryParams.get('code');
+        const accessToken = hashParams.get('access_token');
+        const refreshToken = hashParams.get('refresh_token');
+
         if (code) {
           const { error } = await supabase.auth.exchangeCodeForSession(code);
           if (error) {
-            setMessage(error.message);
+            setErrorMessage(error.message);
+            return;
+          }
+        } else if (accessToken && refreshToken) {
+          const { error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (error) {
+            setErrorMessage(error.message);
             return;
           }
         }
 
         const { data, error: sessionError } = await supabase.auth.getSession();
         if (sessionError) {
-          setMessage(sessionError.message);
+          setErrorMessage(sessionError.message);
           return;
         }
 
         if (!data.session) {
-          setMessage('Could not complete sign in. Please try again.');
+          setErrorMessage(t.couldNotCompleteSignIn);
           return;
         }
 
-        window.location.replace('/');
+        navigate('/', { replace: true });
       } catch (err) {
-        setMessage(err instanceof Error ? err.message : 'An unexpected error occurred.');
+        setErrorMessage(err instanceof Error ? err.message : t.unexpectedError);
       }
     };
 
     void completeOAuthSignIn();
-  }, []);
+  }, [navigate, t.couldNotCompleteSignIn, t.unexpectedError]);
 
-  const isError = message !== 'Completing sign in...';
+  const isError = errorMessage !== null;
 
   return (
     <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4">
@@ -74,16 +98,16 @@ export const AuthCallbackScreen: React.FC = () => {
         )}
 
         <h1 className="text-xl font-semibold text-white mb-2">
-          {isError ? 'Sign In Failed' : 'Signing You In'}
+          {isError ? t.signInFailed : t.signingYouIn}
         </h1>
-        <p className="text-sm text-zinc-400 mb-6">{message}</p>
+        <p className="text-sm text-zinc-400 mb-6">{errorMessage || t.completingSignIn}</p>
 
         {isError && (
           <a
             href="/"
             className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium transition-colors"
           >
-            Back to Sign In
+            {t.backToSignIn}
           </a>
         )}
       </motion.div>

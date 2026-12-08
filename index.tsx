@@ -4,6 +4,7 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ToastProvider } from './components/ToastProvider';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -15,7 +16,9 @@ root.render(
   <React.StrictMode>
     <BrowserRouter>
       <ErrorBoundary>
-        <App />
+        <ToastProvider>
+          <App />
+        </ToastProvider>
       </ErrorBoundary>
     </BrowserRouter>
   </React.StrictMode>
@@ -26,7 +29,8 @@ if ('serviceWorker' in navigator) {
     const swUrl = `/sw.js?v=${__APP_BUILD_TS__}`;
     navigator.serviceWorker
       .register(swUrl)
-      .then((reg) => console.log('Service Worker registered:', reg.scope))
-      .catch((err) => console.log('Service Worker registration failed:', err));
+      .catch(() => {
+        // Ignore service worker registration errors in unsupported environments
+      });
   });
 }

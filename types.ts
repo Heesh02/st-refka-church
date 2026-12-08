@@ -42,6 +42,7 @@ export interface Notification {
   type: 'new_video';
   title: string;
   message: string;
+  videoTitle?: string;
   videoId?: string;
   read: boolean;
   createdAt: string;

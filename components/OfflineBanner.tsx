@@ -1,7 +1,15 @@
 import React, { useEffect, useState } from 'react';
+import { TRANSLATIONS } from '../constants';
+import { getStoredLanguage } from '../utils/storage';
 
-export const OfflineBanner: React.FC = () => {
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+interface OfflineBannerProps {
+  message?: string;
+}
+
+export const OfflineBanner: React.FC<OfflineBannerProps> = ({ message }) => {
+  const [isOffline, setIsOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  );
 
   useEffect(() => {
     const onOffline = () => setIsOffline(true);
@@ -16,9 +24,14 @@ export const OfflineBanner: React.FC = () => {
 
   if (!isOffline) return null;
 
+  const t = TRANSLATIONS[getStoredLanguage()];
+
   return (
-    <div className="fixed top-0 inset-x-0 z-[60] bg-amber-500 text-zinc-900 text-sm font-medium text-center py-2 px-4">
-      You are offline. Some features may be unavailable.
+    <div
+      role="status"
+      className="sticky top-0 z-[60] bg-amber-500 text-zinc-900 text-sm font-medium text-center py-2 px-4 shadow-sm"
+    >
+      {message ?? t.offlineMessage}
     </div>
   );
 };

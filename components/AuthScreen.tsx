@@ -1,60 +1,48 @@
 import React, { useState } from 'react';
 import { Mail, Lock, User, ArrowRight, Loader2, Globe } from 'lucide-react';
 import { motion } from 'framer-motion';
-
-interface AuthScreenProps {
-  onLogin: (email: string, pass: string) => Promise<string | null>;
-  onRegister: (email: string, pass: string, name: string) => Promise<string | null>;
-  onForgotPassword: (email: string) => Promise<string | null>;
-  onGoogleSignIn: () => Promise<string | null>;
-  translations: {
-    fullName: string;
-    emailAddress: string;
-    password: string;
-    signIn: string;
-    createAccount: string;
-    forgotPassword: string;
-    dontHaveAccount: string;
-    alreadyHaveAccount: string;
-    signUp: string;
-    signInLink: string;
-    enterEmail: string;
-    continueWithGoogle: string;
-    orContinueWith: string;
-    passwordTooShort: string;
-    passwordNeedsNumber: string;
-    min8Chars: string;
-    letterAndNumber: string;
-    passwordsMatch: string;
-    passwordsDoNotMatch: string;
-    confirmPassword: string;
-  };
-  language: string;
-  onLanguageChange: (lang: any) => void;
-}
+import { Link } from 'react-router-dom';
+import { Language } from '../types';
+import { AuthResult } from '../hooks/useAuth';
+import { TranslationSet } from '../constants';
+import { validatePassword } from '../utils/password';
 import { PasswordFeedback } from './PasswordFeedback';
 
-export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onForgotPassword, onGoogleSignIn, translations: t, language, onLanguageChange }) => {
+interface AuthScreenProps {
+  onLogin: (email: string, pass: string) => Promise<AuthResult>;
+  onRegister: (email: string, pass: string, name: string) => Promise<AuthResult>;
+  onForgotPassword: (email: string) => Promise<AuthResult>;
+  onGoogleSignIn: () => Promise<AuthResult>;
+  translations: TranslationSet;
+  language: Language;
+  onLanguageChange: (lang: Language) => void;
+}
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  onLogin,
+  onRegister,
+  onForgotPassword,
+  onGoogleSignIn,
+  translations: t,
+  language,
+  onLanguageChange,
+}) => {
   const [isLogin, setIsLogin] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [isError, setIsError] = useState(false);
 
-  // Form State
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [name, setName] = useState('');
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
-  const validatePassword = (value: string): string | null => {
-    if (value.length < 8) {
-      return t.passwordTooShort;
-    }
-    if (!/\d/.test(value)) {
-      return t.passwordNeedsNumber;
-    }
+  const getPasswordErrorText = (value: string): string | null => {
+    const err = validatePassword(value);
+    if (err === 'too_short') return t.passwordTooShort;
+    if (err === 'needs_letter_and_number') return t.passwordNeedsNumber;
     return null;
   };
 
@@ -63,64 +51,63 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
     setMessage(null);
     setIsLoading(true);
 
-    await new Promise(resolve => setTimeout(resolve, 800));
-
     try {
-      let resultError: string | null = null;
+      let result: AuthResult = {};
       if (isLogin) {
-        resultError = await onLogin(email, password);
+        result = await onLogin(email, password);
       } else {
-        const validationError = validatePassword(password);
+        const validationError = getPasswordErrorText(password);
         if (validationError) {
           setPasswordError(validationError);
           setIsError(true);
-          setMessage(null);
           return;
         }
 
         if (password !== confirmPassword) {
           setPasswordError(t.passwordsDoNotMatch);
           setIsError(true);
-          setMessage(null);
           return;
         }
 
         setPasswordError(null);
-        resultError = await onRegister(email, password, name);
+        result = await onRegister(email, password, name);
       }
 
-      if (resultError) {
+      if (result.error) {
         setIsError(true);
-        setMessage(resultError);
+        setMessage(result.error);
+      } else if (result.success) {
+        setIsError(false);
+        setMessage(result.success);
       }
-    } catch (err) {
+    } catch {
       setIsError(true);
-      setMessage('An unexpected error occurred.');
+      setMessage(t.unexpectedError);
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleForgot = async () => {
-    if (!email) {
+    if (!email.trim()) {
       setIsError(true);
-      setMessage('Please enter your email first.');
+      setMessage(t.enterEmailFirst);
       return;
     }
     setIsLoading(true);
     setMessage(null);
     try {
       const result = await onForgotPassword(email);
-      if (result) {
+      if (result.error) {
         setIsError(true);
-        setMessage(result);
+        setMessage(result.error);
       } else {
         setIsError(false);
-        setMessage('If an account exists for this email, a reset link has been sent.');
+        setMessage(t.resetLinkSent);
       }
     } catch {
       setIsError(true);
-      setMessage('Failed to send reset email.');
+      setMessage(t.resetEmailFailed);
     } finally {
       setIsLoading(false);
     }
@@ -129,6 +116,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
   const switchMode = () => {
     setIsLogin(!isLogin);
     setMessage(null);
+    setIsError(false);
     setEmail('');
     setPassword('');
     setConfirmPassword('');
@@ -137,10 +125,11 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4 relative overflow-hidden">
+    <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4 pt-20 sm:pt-4 relative overflow-hidden">
       {/* Language Toggle */}
-      <div className="absolute top-6 ltr:right-6 rtl:left-6 z-50">
+      <div className="absolute top-4 sm:top-6 end-4 sm:end-6 z-50">
         <button
+          type="button"
           onClick={() => onLanguageChange(language === 'en' ? 'ar' : 'en')}
           className="flex items-center gap-2 px-4 py-2 bg-zinc-900/50 hover:bg-zinc-800/80 border border-zinc-800 rounded-xl text-sm font-medium text-zinc-300 hover:text-white transition-all backdrop-blur-xl shadow-lg"
         >
@@ -156,7 +145,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
             scale: [1, 1.1, 1],
             rotate: [0, 5, -5, 0],
           }}
-          transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
+          transition={{ duration: 20, repeat: Infinity, ease: 'easeInOut' }}
           className="absolute top-[-20%] right-[-10%] w-[600px] h-[600px] rounded-full bg-indigo-900/10 blur-[120px]"
         />
         <motion.div
@@ -164,7 +153,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
             scale: [1, 1.2, 1],
             rotate: [0, -5, 5, 0],
           }}
-          transition={{ duration: 25, repeat: Infinity, ease: "easeInOut" }}
+          transition={{ duration: 25, repeat: Infinity, ease: 'easeInOut' }}
           className="absolute bottom-[-20%] left-[-10%] w-[500px] h-[500px] rounded-full bg-red-900/10 blur-[100px]"
         />
       </div>
@@ -172,29 +161,27 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, ease: "easeOut" }}
+        transition={{ duration: 0.6, ease: 'easeOut' }}
         className="w-full max-w-md bg-zinc-900/50 backdrop-blur-xl border border-zinc-800 rounded-3xl shadow-2xl p-8 relative z-10"
       >
-
         <div className="text-center mb-8">
           <motion.div
             initial={{ scale: 0 }}
             animate={{ scale: 1 }}
-            transition={{ delay: 0.2, type: "spring", stiffness: 200, damping: 15 }}
+            transition={{ delay: 0.2, type: 'spring', stiffness: 200, damping: 15 }}
             className="w-20 h-20 mx-auto bg-zinc-950 rounded-2xl flex items-center justify-center border border-zinc-800 shadow-lg mb-4 overflow-hidden p-2"
           >
-            <img src="/st-refka.png" alt="St. Refka Logo" className="w-full h-full object-contain" />
+            <img src="/st-refka.png" alt={t.churchName} className="w-full h-full object-contain" />
           </motion.div>
           <h1 className="text-2xl font-bold text-white tracking-tight">
-            St. Refka Media Center
+            {t.appTitle}
           </h1>
           <p className="text-zinc-400 text-sm mt-2">
-            {isLogin ? 'Sign in to access the church library' : 'Create an account to join the community'}
+            {isLogin ? t.signInSubtitle : t.signUpSubtitle}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Full Name — registration only */}
           {!isLogin && (
             <motion.div
               initial={{ opacity: 0, height: 0 }}
@@ -202,41 +189,49 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
               exit={{ opacity: 0, height: 0 }}
               className="space-y-1.5"
             >
-              <label className="text-xs font-medium text-zinc-400 ml-1">{t.fullName}</label>
+              <label className="text-xs font-medium text-zinc-400 ms-1">{t.fullName}</label>
               <div className="relative group">
-                <User className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-indigo-400 transition-colors" size={18} />
+                <User
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-indigo-400 transition-colors"
+                  size={18}
+                />
                 <input
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required={!isLogin}
-                  className="w-full bg-zinc-950/50 border border-zinc-800 text-white text-sm rounded-xl py-3 pl-10 pr-4 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
-                  placeholder="John Doe"
+                  className="w-full bg-zinc-950/50 border border-zinc-800 text-white text-sm rounded-xl py-3 ps-10 pe-4 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
+                  placeholder={t.fullNamePlaceholder}
                 />
               </div>
             </motion.div>
           )}
 
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-400 ml-1">{t.emailAddress}</label>
-            <div className="relative group">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-indigo-400 transition-colors" size={18} />
+            <label className="text-xs font-medium text-zinc-400 ms-1">{t.emailAddress}</label>
+            <div className="relative group" dir="ltr">
+              <Mail
+                className="absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-indigo-400 transition-colors"
+                size={18}
+              />
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
-                className="w-full bg-zinc-950/50 border border-zinc-800 text-white text-sm rounded-xl py-3 pl-10 pr-4 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
-                placeholder="name@example.com"
+                className="w-full bg-zinc-950/50 border border-zinc-800 text-white text-sm rounded-xl py-3 ps-10 pe-4 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
+                placeholder={t.emailPlaceholder}
               />
             </div>
           </div>
 
-          {/* Password */}
           <div className="space-y-1.5">
-            <label className="text-xs font-medium text-zinc-400 ml-1">{t.password}</label>
+            <label className="text-xs font-medium text-zinc-400 ms-1">{t.password}</label>
             <div className="relative group">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-indigo-400 transition-colors" size={18} />
+              <Lock
+                className="absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-indigo-400 transition-colors"
+                size={18}
+              />
               <input
                 type="password"
                 value={password}
@@ -244,33 +239,36 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
                   const nextValue = e.target.value;
                   setPassword(nextValue);
                   if (!isLogin) {
-                    setPasswordError(validatePassword(nextValue));
+                    setPasswordError(getPasswordErrorText(nextValue));
                   }
                 }}
                 required
-                className="w-full bg-zinc-950/50 border border-zinc-800 text-white text-sm rounded-xl py-3 pl-10 pr-4 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
+                className="w-full bg-zinc-950/50 border border-zinc-800 text-white text-sm rounded-xl py-3 ps-10 pe-4 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
                 placeholder="••••••••"
               />
             </div>
-            
+
             {!isLogin && (
-              <PasswordFeedback 
-                password={password} 
-                confirmPassword={confirmPassword} 
-                t={t} 
-                showMatch={true} 
+              <PasswordFeedback
+                password={password}
+                confirmPassword={confirmPassword}
+                t={t}
+                showMatch={true}
               />
             )}
-            
+
             {passwordError && (
-              <p className="text-xs text-red-400 ml-1">{passwordError}</p>
+              <p className="text-xs text-red-400 ms-1">{passwordError}</p>
             )}
 
             {!isLogin && (
               <div className="space-y-1.5 pt-2">
-                <label className="text-xs font-medium text-zinc-400 ml-1">{t.confirmPassword}</label>
+                <label className="text-xs font-medium text-zinc-400 ms-1">{t.confirmPassword}</label>
                 <div className="relative group">
-                  <Lock className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-indigo-400 transition-colors" size={18} />
+                  <Lock
+                    className="absolute start-3 top-1/2 -translate-y-1/2 text-zinc-500 group-focus-within:text-indigo-400 transition-colors"
+                    size={18}
+                  />
                   <input
                     type="password"
                     value={confirmPassword}
@@ -282,7 +280,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
                       }
                     }}
                     required
-                    className="w-full bg-zinc-950/50 border border-zinc-800 text-white text-sm rounded-xl py-3 pl-10 pr-4 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
+                    className="w-full bg-zinc-950/50 border border-zinc-800 text-white text-sm rounded-xl py-3 ps-10 pe-4 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all"
                     placeholder="••••••••"
                   />
                 </div>
@@ -307,10 +305,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`p-3 rounded-lg text-xs text-center border ${isError
-                ? 'bg-red-500/10 border-red-500/20 text-red-400'
-                : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
-                }`}
+              role={isError ? 'alert' : 'status'}
+              className={`p-3 rounded-lg text-xs text-center border ${
+                isError
+                  ? 'bg-red-500/10 border-red-500/20 text-red-400'
+                  : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400'
+              }`}
             >
               {message}
             </motion.div>
@@ -321,27 +321,25 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
             whileTap={{ scale: 0.98 }}
             type="submit"
             disabled={isLoading}
-            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl shadow-lg shadow-indigo-600/20 transition-all flex items-center justify-center gap-2 mt-2"
+            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl shadow-lg shadow-indigo-600/20 transition-all flex items-center justify-center gap-2 mt-2 disabled:opacity-60"
           >
             {isLoading ? (
               <Loader2 className="animate-spin" size={20} />
             ) : (
               <>
                 {isLogin ? t.signIn : t.createAccount}
-                <ArrowRight size={18} />
+                <ArrowRight size={18} className="rtl:rotate-180" />
               </>
             )}
           </motion.button>
         </form>
 
-        {/* Divider */}
         <div className="flex items-center gap-3 my-5">
           <div className="flex-1 h-px bg-zinc-800" />
           <span className="text-xs text-zinc-500 whitespace-nowrap">{t.orContinueWith}</span>
           <div className="flex-1 h-px bg-zinc-800" />
         </div>
 
-        {/* Google Sign-In Button */}
         <motion.button
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.98 }}
@@ -351,25 +349,25 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
             setIsGoogleLoading(true);
             setMessage(null);
             try {
-              const err = await onGoogleSignIn();
-              if (err) {
+              const res = await onGoogleSignIn();
+              if (res.error) {
                 setIsError(true);
-                setMessage(err);
+                setMessage(res.error);
               }
             } catch {
               setIsError(true);
-              setMessage('Failed to initiate Google sign-in.');
+              setMessage(t.googleSignInFailed);
             } finally {
               setIsGoogleLoading(false);
             }
           }}
-          className="w-full bg-zinc-950/50 hover:bg-zinc-800/80 border border-zinc-800 text-white font-medium py-3 rounded-xl transition-all flex items-center justify-center gap-3"
+          className="w-full bg-zinc-950/50 hover:bg-zinc-800/80 border border-zinc-800 text-white font-medium py-3 rounded-xl transition-all flex items-center justify-center gap-3 disabled:opacity-60"
         >
           {isGoogleLoading ? (
             <Loader2 className="animate-spin" size={20} />
           ) : (
             <>
-              <svg width="20" height="20" viewBox="0 0 48 48">
+              <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true">
                 <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
                 <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
                 <path fill="#FBBC05" d="M10.53 28.59a14.5 14.5 0 0 1 0-9.18l-7.98-6.19a24.003 24.003 0 0 0 0 21.56l7.98-6.19z" />
@@ -382,8 +380,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
 
         <div className="mt-6 text-center">
           <p className="text-zinc-500 text-sm">
-            {isLogin ? t.dontHaveAccount + ' ' : t.alreadyHaveAccount + ' '}
+            {isLogin ? `${t.dontHaveAccount} ` : `${t.alreadyHaveAccount} `}
             <button
+              type="button"
               onClick={switchMode}
               className="text-indigo-400 hover:text-indigo-300 font-medium transition-colors"
             >
@@ -392,10 +391,19 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({ onLogin, onRegister, onF
           </p>
         </div>
 
-        <div className="mt-8 pt-6 border-t border-zinc-800 text-center">
+        <div className="mt-8 pt-6 border-t border-zinc-800 text-center space-y-2">
           <p className="text-[10px] text-zinc-600 uppercase tracking-widest">
-            St. Refka Church
+            {t.churchName}
           </p>
+          <div className="flex items-center justify-center gap-4 text-[11px] text-zinc-500">
+            <Link to="/privacy" className="hover:text-zinc-300 transition-colors">
+              {t.privacyPolicy}
+            </Link>
+            <span>•</span>
+            <Link to="/terms" className="hover:text-zinc-300 transition-colors">
+              {t.termsOfService}
+            </Link>
+          </div>
         </div>
       </motion.div>
     </div>

@@ -18,14 +18,7 @@
 /* ── Dark mode via class ── */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* ── Cairo font for Arabic ── */
-@font-face {
-  font-family: 'Cairo';
-  src: url('/Cairo-VariableFont_slnt,wght.ttf') format('truetype');
-  font-weight: 100 900;
-  font-style: normal;
-}
-
+/* ── Cairo font for Arabic (loaded via Google Fonts in index.html) ── */
 html[lang="ar"] {
   font-family: 'Cairo', sans-serif;
 }

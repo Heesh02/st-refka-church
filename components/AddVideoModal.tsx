@@ -1,109 +1,122 @@
-import React, { useState } from 'react';
-import { X, Link as LinkIcon, Film, Type } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Link as LinkIcon, Film, Type, Loader2 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Video, CATEGORIES, Category } from '../types';
+import { TranslationSet } from '../constants';
+import { extractYoutubeId, getYoutubeThumbnail } from '../utils/youtube';
 
 interface AddVideoModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onAdd: (video: Omit<Video, 'id' | 'createdAt' | 'views'>) => void | Promise<void>;
-  translations: {
-    addNewContent: string;
-    youtubeUrl: string;
-    title: string;
-    category: string;
-    description: string;
-    addToLibrary: string;
-    invalidYoutubeUrl: string;
-    videoTitlePlaceholder: string;
-    descriptionPlaceholder: string;
-    categories: Record<string, string>;
-  };
+  onSave: (video: Omit<Video, 'id' | 'createdAt' | 'views'>) => Promise<void>;
+  initialVideo?: Video | null;
+  translations: TranslationSet;
 }
 
-export const AddVideoModal: React.FC<AddVideoModalProps> = ({ isOpen, onClose, onAdd, translations: t }) => {
+export const AddVideoModal: React.FC<AddVideoModalProps> = ({
+  isOpen,
+  onClose,
+  onSave,
+  initialVideo = null,
+  translations: t,
+}) => {
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<Category>('Sermons');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const isEditMode = Boolean(initialVideo);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (initialVideo) {
+      setUrl(`https://www.youtube.com/watch?v=${initialVideo.youtubeId}`);
+      setTitle(initialVideo.title);
+      setDescription(initialVideo.description || '');
+      const validCat = CATEGORIES.find((c) => c === initialVideo.category && c !== 'All');
+      setCategory(validCat ?? 'Sermons');
+    } else {
+      setUrl('');
+      setTitle('');
+      setDescription('');
+      setCategory('Sermons');
+    }
+    setErrorMsg(null);
+  }, [isOpen, initialVideo]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSaving) onClose();
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [isOpen, isSaving, onClose]);
 
   if (!isOpen) return null;
 
-  // Accept normal videos AND YouTube Shorts in a robust way
-  const extractYoutubeId = (input: string): string | null => {
-    const trimmed = input.trim();
-
-    // Regex patterns for different YouTube URL formats
-    const patterns = [
-      // YouTube Shorts: youtube.com/shorts/<id> or with query params
-      /(?:youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
-      // Standard watch URL: youtube.com/watch?v=<id>
-      /(?:youtube\.com\/watch\?.*v=)([a-zA-Z0-9_-]{11})/,
-      // Short URL: youtu.be/<id>
-      /(?:youtu\.be\/)([a-zA-Z0-9_-]{11})/,
-      // Embed URL: youtube.com/embed/<id>
-      /(?:youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/,
-      // Old format: youtube.com/v/<id>
-      /(?:youtube\.com\/v\/)([a-zA-Z0-9_-]{11})/,
-    ];
-
-    for (const pattern of patterns) {
-      const match = trimmed.match(pattern);
-      if (match && match[1]) {
-        return match[1];
-      }
-    }
-
-    // Last resort: look for any 11-char YouTube video ID pattern
-    const fallbackMatch = trimmed.match(/([a-zA-Z0-9_-]{11})/);
-    return fallbackMatch ? fallbackMatch[1] : null;
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const youtubeId = extractYoutubeId(url);
+    setErrorMsg(null);
 
+    const youtubeId = extractYoutubeId(url);
     if (!youtubeId) {
-      alert(t.invalidYoutubeUrl);
+      setErrorMsg(t.invalidYoutubeUrl);
       return;
     }
 
-    onAdd({
-      youtubeId,
-      title: title || 'New Video',
-      description: description || 'No description provided',
-      category,
-      thumbnail: `https://img.youtube.com/vi/${youtubeId}/maxresdefault.jpg`,
-    });
-
-    // Reset
-    setUrl('');
-    setTitle('');
-    setDescription('');
-    setCategory('Sermons');
-    onClose();
+    setIsSaving(true);
+    try {
+      await onSave({
+        youtubeId,
+        title: title.trim() || 'New Video',
+        description: description.trim() || '',
+        category,
+        thumbnail: getYoutubeThumbnail(youtubeId, 'maxresdefault'),
+      });
+      setUrl('');
+      setTitle('');
+      setDescription('');
+      setCategory('Sermons');
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : t.failedToSave);
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         className="absolute inset-0 bg-black/60 dark:bg-black/80 backdrop-blur-sm"
-        onClick={onClose}
+        onClick={() => {
+          if (!isSaving) onClose();
+        }}
       />
       <motion.div
         initial={{ opacity: 0, scale: 0.9, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.9, y: 20 }}
-        transition={{ type: "spring", duration: 0.5 }}
-        className="relative w-full max-w-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-6 z-10"
+        transition={{ type: 'spring', duration: 0.5 }}
+        className="relative w-full max-w-md bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-6 z-10 max-h-[90vh] overflow-y-auto"
       >
-
         <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-bold text-zinc-900 dark:text-white">{t.addNewContent}</h2>
-          <button onClick={onClose} className="text-zinc-400 hover:text-zinc-900 dark:text-zinc-500 dark:hover:text-white transition-colors">
+          <h2 className="text-xl font-bold text-zinc-900 dark:text-white">
+            {isEditMode ? t.editVideo : t.addNewContent}
+          </h2>
+          <button
+            type="button"
+            disabled={isSaving}
+            onClick={onClose}
+            aria-label={t.close}
+            className="text-zinc-400 hover:text-zinc-900 dark:text-zinc-500 dark:hover:text-white transition-colors"
+          >
             <X size={20} />
           </button>
         </div>
@@ -116,6 +129,7 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({ isOpen, onClose, o
             <input
               type="text"
               required
+              dir="ltr"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               placeholder="https://www.youtube.com/watch?v=... or /shorts/..."
@@ -143,15 +157,16 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({ isOpen, onClose, o
               <Film size={14} /> {t.category}
             </label>
             <div className="grid grid-cols-3 gap-2">
-              {CATEGORIES.filter(c => c !== 'All').map((cat) => (
+              {CATEGORIES.filter((c) => c !== 'All').map((cat) => (
                 <button
                   key={cat}
                   type="button"
                   onClick={() => setCategory(cat)}
-                  className={`px-3 py-2 rounded-lg text-xs font-medium border transition-all ${category === cat
-                    ? 'bg-indigo-600 border-indigo-500 text-white'
-                    : 'bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800'
-                    }`}
+                  className={`px-3 py-2 rounded-lg text-xs font-medium border transition-all ${
+                    category === cat
+                      ? 'bg-indigo-600 border-indigo-500 text-white'
+                      : 'bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800'
+                  }`}
                 >
                   {t.categories[cat]}
                 </button>
@@ -160,7 +175,9 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({ isOpen, onClose, o
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">{t.description}</label>
+            <label className="text-xs font-medium text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">
+              {t.description}
+            </label>
             <textarea
               value={description}
               maxLength={1000}
@@ -170,14 +187,30 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({ isOpen, onClose, o
             />
           </div>
 
-          <div className="pt-4">
+          {errorMsg && (
+            <p role="alert" className="text-xs text-red-500 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+              {errorMsg}
+            </p>
+          )}
+
+          <div className="pt-2">
             <motion.button
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               type="submit"
-              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl shadow-lg shadow-indigo-600/20 transition-all"
+              disabled={isSaving}
+              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-3 rounded-xl shadow-lg shadow-indigo-600/20 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
             >
-              {t.addToLibrary}
+              {isSaving ? (
+                <>
+                  <Loader2 className="animate-spin" size={18} />
+                  {t.saving}
+                </>
+              ) : isEditMode ? (
+                t.saveChanges
+              ) : (
+                t.addToLibrary
+              )}
             </motion.button>
           </div>
         </form>

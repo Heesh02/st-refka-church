@@ -2,7 +2,7 @@ const swUrl = new URL(self.location.href);
 const cacheVersion = swUrl.searchParams.get('v') || 'dev';
 const CACHE_NAME = `st-refka-media-${cacheVersion}`;
 
-const STATIC_ASSETS = ['/', '/index.html', '/st-refka.png', '/Cairo-VariableFont_slnt,wght.ttf'];
+const STATIC_ASSETS = ['/', '/index.html', '/st-refka.png', '/manifest.json'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -20,17 +20,29 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-const isHtmlOrApiRequest = (request) => {
-  const destination = request.destination;
-  if (destination === 'document') return true;
+const isAuthOrApiRequest = (request) => {
   const url = new URL(request.url);
-  return url.pathname.startsWith('/auth/') || url.pathname.startsWith('/rest/') || url.pathname.startsWith('/functions/');
+  if (url.hostname.endsWith('.supabase.co')) return true;
+  return (
+    url.pathname.startsWith('/auth/') ||
+    url.pathname.startsWith('/reset-password') ||
+    url.pathname.startsWith('/rest/') ||
+    url.pathname.startsWith('/functions/')
+  );
+};
+
+const isCacheableOrigin = (url) => {
+  return (
+    url.startsWith(self.location.origin) ||
+    url.includes('fonts.googleapis.com') ||
+    url.includes('fonts.gstatic.com')
+  );
 };
 
 const networkFirst = async (request) => {
   try {
     const response = await fetch(request);
-    if (response && response.status === 200 && request.method === 'GET') {
+    if (response && (response.status === 200 || response.type === 'opaque') && request.method === 'GET') {
       const cache = await caches.open(CACHE_NAME);
       cache.put(request, response.clone());
     }
@@ -47,10 +59,9 @@ const networkFirst = async (request) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
-  if (!event.request.url.startsWith(self.location.origin) && !event.request.url.includes('fonts.googleapis.com')) return;
+  if (isAuthOrApiRequest(event.request)) return;
+  if (!isCacheableOrigin(event.request.url)) return;
 
-  // Use Network-First for everything! 
-  // This guarantees you always see the latest changes when online,
-  // but still works entirely from cache when offline.
+  // Use Network-First for static assets and navigation, skipping auth/API endpoints
   event.respondWith(networkFirst(event.request));
 });

@@ -1,32 +1,45 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { Play, Eye, Trash2, Heart, MessageCircle, Share2, X, Bookmark } from 'lucide-react';
-import { Video } from '../types';
+import React, { useEffect, useRef, useState } from 'react';
+import { Play, Eye, Trash2, Heart, MessageCircle, Share2, Bookmark, Pencil } from 'lucide-react';
+import { Language, Video } from '../types';
+import { TranslationSet } from '../constants';
+import { getYoutubeThumbnail } from '../utils/youtube';
+import { useToast } from './ToastProvider';
 
 interface VideoCardProps {
   video: Video;
   onPlay: (video: Video) => void;
+  onEdit?: (video: Video) => void;
   onDelete?: (id: string) => void;
   onLike?: (videoId: string, isLiked: boolean) => void;
   onComment?: (video: Video) => void;
   isFavorite?: boolean;
   onToggleFavorite?: (videoId: string) => void;
-  t: {
-    categories?: Record<string, string>;
-  };
+  t: TranslationSet;
+  language: Language;
 }
 
 export const VideoCard: React.FC<VideoCardProps> = ({
   video,
   onPlay,
+  onEdit,
   onDelete,
   onLike,
   onComment,
   isFavorite = false,
   onToggleFavorite,
   t,
+  language,
 }) => {
   const [showShareMenu, setShowShareMenu] = useState(false);
+  const [thumbnailSrc, setThumbnailSrc] = useState(
+    video.thumbnail || getYoutubeThumbnail(video.youtubeId, 'maxresdefault')
+  );
   const shareMenuRef = useRef<HTMLDivElement>(null);
+  const { showToast } = useToast();
+
+  useEffect(() => {
+    setThumbnailSrc(video.thumbnail || getYoutubeThumbnail(video.youtubeId, 'maxresdefault'));
+  }, [video.thumbnail, video.youtubeId]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -38,81 +51,139 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const fallbackToHqThumbnail = () => {
+    const hq = getYoutubeThumbnail(video.youtubeId, 'hqdefault');
+    if (thumbnailSrc !== hq) {
+      setThumbnailSrc(hq);
+    }
+  };
+
   const handleLike = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (onLike) {
-      onLike(video.id, video.isLiked || false);
-    }
+    onLike?.(video.id, video.isLiked || false);
   };
 
   const handleComment = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (onComment) {
-      onComment(video);
-    }
+    onComment?.(video);
   };
 
   const handleShare = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setShowShareMenu(!showShareMenu);
+    setShowShareMenu((prev) => !prev);
   };
 
-  const getVideoUrl = () => {
+  const getShareUrl = () => {
+    if (typeof window !== 'undefined' && window.location?.origin) {
+      return `${window.location.origin}/video/${video.id}`;
+    }
     return `https://www.youtube.com/watch?v=${video.youtubeId}`;
   };
 
   const shareToWhatsApp = () => {
-    const url = getVideoUrl();
+    const url = getShareUrl();
     const text = `🎬 ${video.title}\n\n${video.description}\n\n${url}`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank');
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
     setShowShareMenu(false);
   };
 
   const shareToFacebook = () => {
-    const url = getVideoUrl();
-    window.open(`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`, '_blank');
+    const url = getShareUrl();
+    window.open(
+      `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
     setShowShareMenu(false);
   };
 
   const shareToTelegram = () => {
-    const url = getVideoUrl();
+    const url = getShareUrl();
     const text = `🎬 ${video.title}`;
-    window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, '_blank');
+    window.open(
+      `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
     setShowShareMenu(false);
   };
 
-  const shareToMessenger = () => {
-    const url = getVideoUrl();
-    window.open(`https://www.facebook.com/dialog/send?link=${encodeURIComponent(url)}&app_id=YOUR_FB_APP_ID&redirect_uri=${encodeURIComponent(window.location.href)}`, '_blank');
-    setShowShareMenu(false);
+  const shareNative = async () => {
+    const url = getShareUrl();
+    try {
+      await navigator.share({
+        title: video.title,
+        text: video.description,
+        url,
+      });
+    } catch {
+      // User cancelled or native share unsupported
+    } finally {
+      setShowShareMenu(false);
+    }
   };
 
   const copyLink = async () => {
-    const url = getVideoUrl();
-    await navigator.clipboard.writeText(url);
-    setShowShareMenu(false);
+    const url = getShareUrl();
+    try {
+      await navigator.clipboard.writeText(url);
+      showToast(t.linkCopied, 'success');
+    } catch {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = url;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        showToast(t.linkCopied, 'success');
+      } catch {
+        showToast(t.copyFailed, 'error');
+      }
+    } finally {
+      setShowShareMenu(false);
+    }
   };
 
-  const categoryLabel = t.categories?.[video.category] ?? video.category;
+  const categoryLabel = t.categories[video.category as keyof typeof t.categories] ?? video.category;
+  const supportsNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+  const locale = language === 'ar' ? 'ar-EG' : 'en-US';
 
   return (
-    <div className="group bg-white dark:bg-zinc-900 rounded-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800/50 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-400 ease-smooth hover:shadow-xl hover:shadow-black/5 dark:hover:shadow-black/40 flex flex-col h-full">
+    <div className="group bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800/50 hover:border-zinc-300 dark:hover:border-zinc-700 transition-all duration-400 ease-smooth hover:shadow-xl hover:shadow-black/5 dark:hover:shadow-black/40 flex flex-col h-full">
       {/* Thumbnail */}
-      <div className="relative aspect-video overflow-hidden bg-zinc-200 dark:bg-zinc-950">
+      <div
+        onClick={() => onPlay(video)}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onPlay(video);
+          }
+        }}
+        aria-label={video.title}
+        className="relative aspect-video overflow-hidden rounded-t-2xl bg-zinc-200 dark:bg-zinc-950 cursor-pointer"
+      >
         <img
-          src={video.thumbnail}
+          src={thumbnailSrc}
           alt={video.title}
+          onError={fallbackToHqThumbnail}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth <= 120) {
+              fallbackToHqThumbnail();
+            }
+          }}
           className="w-full h-full object-cover opacity-100 dark:opacity-90 group-hover:opacity-100 group-hover:scale-105 transition-all duration-500 ease-smooth"
         />
 
-        {/* Overlay Play Button */}
-        <div className="absolute inset-0 bg-black/20 dark:bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-400 ease-smooth backdrop-blur-[2px]">
-          <button
-            onClick={() => onPlay(video)}
-            className="w-14 h-14 rounded-full bg-white/20 dark:bg-white/10 border border-white/40 dark:border-white/20 backdrop-blur-md flex items-center justify-center hover:scale-110 hover:bg-white/30 dark:hover:bg-white/20 transition-all duration-300 ease-bounce-sm"
-          >
-            <Play fill="white" className="text-white translate-x-0.5" size={24} />
-          </button>
+        {/* Overlay Play Button (visible on touch/mobile, hover-revealed on md+) */}
+        <div className="absolute inset-0 bg-black/25 dark:bg-black/40 flex items-center justify-center opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity duration-400 ease-smooth backdrop-blur-[1px] md:backdrop-blur-[2px]">
+          <span className="w-12 h-12 md:w-14 md:h-14 rounded-full bg-white/25 dark:bg-white/15 border border-white/40 dark:border-white/25 backdrop-blur-md flex items-center justify-center group-hover:scale-110 transition-all duration-300 ease-bounce-sm">
+            <Play fill="white" className="text-white translate-x-0.5" size={22} />
+          </span>
         </div>
       </div>
 
@@ -125,27 +196,46 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           <div className="flex items-center gap-1">
             {onToggleFavorite && (
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onToggleFavorite(video.id);
                 }}
-                className={`transition-colors p-1 ${isFavorite
-                  ? 'text-amber-500 dark:text-amber-400'
-                  : 'text-zinc-400 dark:text-zinc-500 hover:text-amber-500 dark:hover:text-amber-400'
-                  }`}
-                title={isFavorite ? 'Remove from Favorites' : 'Add to Favorites'}
+                className={`transition-colors p-1 ${
+                  isFavorite
+                    ? 'text-amber-500 dark:text-amber-400'
+                    : 'text-zinc-400 dark:text-zinc-500 hover:text-amber-500 dark:hover:text-amber-400'
+                }`}
+                title={isFavorite ? t.removeFromFavorites : t.addToFavorites}
+                aria-label={isFavorite ? t.removeFromFavorites : t.addToFavorites}
               >
                 <Bookmark size={16} fill={isFavorite ? 'currentColor' : 'none'} />
               </button>
             )}
+            {onEdit && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onEdit(video);
+                }}
+                className="text-zinc-400 dark:text-zinc-500 hover:text-indigo-500 dark:hover:text-indigo-400 transition-colors p-1"
+                title={t.editVideo}
+                aria-label={t.editVideo}
+              >
+                <Pencil size={15} />
+              </button>
+            )}
             {onDelete && (
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onDelete(video.id);
                 }}
                 className="text-zinc-400 dark:text-zinc-500 hover:text-red-500 dark:hover:text-red-400 transition-colors p-1"
-                title="Delete Video"
+                title={t.deleteVideoTitle}
+                aria-label={t.deleteVideoTitle}
               >
                 <Trash2 size={16} />
               </button>
@@ -153,7 +243,10 @@ export const VideoCard: React.FC<VideoCardProps> = ({
           </div>
         </div>
 
-        <h3 className="text-base font-semibold text-zinc-900 dark:text-zinc-100 mb-2 line-clamp-2 leading-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors duration-300">
+        <h3
+          onClick={() => onPlay(video)}
+          className="text-base font-semibold text-zinc-900 dark:text-zinc-100 mb-2 line-clamp-2 leading-tight group-hover:text-indigo-600 dark:group-hover:text-indigo-300 transition-colors duration-300 cursor-pointer"
+        >
           {video.title}
         </h3>
 
@@ -162,25 +255,25 @@ export const VideoCard: React.FC<VideoCardProps> = ({
         </p>
 
         <div className="pt-4 border-t border-zinc-100 dark:border-zinc-800/50 mt-auto space-y-3">
-          {/* Stats Row */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-zinc-500 text-xs">
               <Eye size={14} />
-              <span>{video.views.toLocaleString()}</span>
+              <span>{video.views.toLocaleString(locale)}</span>
             </div>
             <span className="text-xs text-zinc-400 dark:text-zinc-600">
-              {new Date(video.createdAt).toLocaleDateString()}
+              {new Date(video.createdAt).toLocaleDateString(locale)}
             </span>
           </div>
 
-          {/* Like, Comment, and Share Actions */}
           <div className="flex items-center gap-4">
             <button
+              type="button"
               onClick={handleLike}
-              className={`flex items-center gap-1.5 text-xs font-medium transition-colors ${video.isLiked
-                ? 'text-red-600 dark:text-red-400'
-                : 'text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400'
-                }`}
+              className={`flex items-center gap-1.5 text-xs font-medium transition-colors ${
+                video.isLiked
+                  ? 'text-red-600 dark:text-red-400'
+                  : 'text-zinc-500 dark:text-zinc-400 hover:text-red-600 dark:hover:text-red-400'
+              }`}
             >
               <Heart
                 size={16}
@@ -190,6 +283,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
               <span>{video.likesCount || 0}</span>
             </button>
             <button
+              type="button"
               onClick={handleComment}
               className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
             >
@@ -197,48 +291,56 @@ export const VideoCard: React.FC<VideoCardProps> = ({
               <span>{video.commentsCount || 0}</span>
             </button>
 
-            {/* Share Button */}
-            <div className="relative" ref={shareMenuRef}>
+            <div className="relative ms-auto" ref={shareMenuRef}>
               <button
+                type="button"
                 onClick={handleShare}
+                title={t.shareVia}
+                aria-label={t.shareVia}
                 className="flex items-center gap-1.5 text-xs font-medium text-zinc-500 dark:text-zinc-400 hover:text-green-600 dark:hover:text-green-400 transition-colors"
               >
                 <Share2 size={16} />
               </button>
 
-              {/* Share Dropdown Menu */}
               {showShareMenu && (
-                <div className="absolute bottom-full right-0 mb-2 bg-white dark:bg-zinc-800 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-700 py-2 min-w-[160px] z-50">
+                <div className="absolute bottom-full end-0 mb-2 bg-white dark:bg-zinc-800 rounded-xl shadow-xl border border-zinc-200 dark:border-zinc-700 py-2 min-w-[170px] z-50">
                   <button
+                    type="button"
                     onClick={shareToWhatsApp}
-                    className="w-full px-4 py-2 text-left text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
+                    className="w-full px-4 py-2 text-start text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
                   >
-                    <span className="text-green-500">📱</span> WhatsApp
+                    <span aria-hidden="true">📱</span> WhatsApp
                   </button>
                   <button
+                    type="button"
                     onClick={shareToFacebook}
-                    className="w-full px-4 py-2 text-left text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
+                    className="w-full px-4 py-2 text-start text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
                   >
-                    <span className="text-blue-600">📘</span> Facebook
+                    <span aria-hidden="true">📘</span> Facebook
                   </button>
                   <button
-                    onClick={shareToMessenger}
-                    className="w-full px-4 py-2 text-left text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
-                  >
-                    <span className="text-blue-500">💬</span> Messenger
-                  </button>
-                  <button
+                    type="button"
                     onClick={shareToTelegram}
-                    className="w-full px-4 py-2 text-left text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
+                    className="w-full px-4 py-2 text-start text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
                   >
-                    <span className="text-blue-400">✈️</span> Telegram
+                    <span aria-hidden="true">✈️</span> Telegram
                   </button>
+                  {supportsNativeShare && (
+                    <button
+                      type="button"
+                      onClick={shareNative}
+                      className="w-full px-4 py-2 text-start text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
+                    >
+                      <Share2 size={14} /> {t.shareMore}
+                    </button>
+                  )}
                   <hr className="my-1 border-zinc-200 dark:border-zinc-700" />
                   <button
+                    type="button"
                     onClick={copyLink}
-                    className="w-full px-4 py-2 text-left text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
+                    className="w-full px-4 py-2 text-start text-sm text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-700 flex items-center gap-3"
                   >
-                    <span>🔗</span> Copy Link
+                    <span aria-hidden="true">🔗</span> {t.copyLink}
                   </button>
                 </div>
               )}

@@ -1,157 +1,85 @@
 # St. Refka Church Media Center
 
-A modern, comprehensive media platform designed for St. Refka Church to manage and share spiritual content, sermons, bible studies, and events. This Progressive Web App (PWA) offers a seamless experience on both desktop and mobile devices, with full support for English and Arabic languages.
+A modern, bilingual media platform designed for St. Refka Church to manage and share sermons, liturgies, Bible studies, and church events. Built as a Progressive Web App (PWA) with React, TypeScript, Tailwind CSS, and Supabase.
 
-## ✨ Features
+## Features
 
-- **📱 Progressive Web App (PWA)**: Installable on mobile and desktop, works offline with caching strategies.
-- **🌍 Bilingual Support**: Complete Arabic and English support with RTL layout and custom 'Cairo' font for Arabic.
-- **🎥 Media Library**: Categorized video content (Sermons, Liturgies, Bible Studies, Kids, etc.).
-- **🔍 Advanced Search & Filter**: Real-time search by title/description and category filtering.
-- **❤️ Favorites & Watch Later**: Users can bookmark videos to their personal "Favorites" list (persisted locally).
-- **💬 Comments System**: Interactive community engagement on videos.
-- **👍 Likes & Engagement**: Social features to like videos and share them via WhatsApp, Facebook, etc.
-- **🛡️ Admin Dashboard**:
-  - Secure role-based access control (Admin/User).
-  - User management (Promote/Demote/Delete).
-  - Add/Remove videos via UI.
-- **🎨 Modern UI/UX**: Premium dark/light themes, smooth animations (Framer Motion), and responsive design.
+- **Progressive Web App (PWA)**: Installable on mobile and desktop with offline caching for static assets and fonts (auth and API calls always bypass cache).
+- **Bilingual Support (EN / AR)**: Full English and Arabic localization with RTL layout, Google Fonts (`Inter` + `Cairo`), and persisted user theme/language preferences.
+- **Media Library**: Categorized YouTube video content (`Sermons`, `Liturgies`, `Bible Study`, `El Hekaya`, `Youth Meeting`, `Ma3loma`, `Kids`) with search, sorting, pagination, and deep links (`/video/:id`).
+- **Church Events & Calendar Export**: Upcoming events with RFC 5545 `.ics` calendar export and admin add/edit/delete controls.
+- **Community Engagement**: Likes, favorites, real-time new-video notifications, and comments (with edit/delete and admin moderation).
+- **Admin Dashboard & User Management**: Analytics overview, media/event CRUD, and user role management.
 
-## 🛠️ Tech Stack
+## Tech Stack
 
-- **Frontend Builder**: [Vite](https://vitejs.dev/)
-- **Framework**: [React 19](https://react.dev/) + TypeScript
-- **Styling**: [Tailwind CSS](https://tailwindcss.com/)
-- **Icons**: [Lucide React](https://lucide.dev/)
-- **Animations**: [Framer Motion](https://www.framer.com/motion/)
-- **Backend & Auth**: [Supabase](https://supabase.com/) (Auth, Database, Realtime)
+- **Frontend**: React 19, TypeScript (strict), Vite 6, React Router v7
+- **Styling & Animation**: Tailwind CSS v4, Framer Motion, Lucide React
+- **Backend & Auth**: Supabase (Auth with PKCE + Google OAuth, Postgres + RLS, Realtime, Edge Functions)
+- **Testing**: Vitest + React Testing Library
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
-- Node.js (v18 or higher)
-- npm or yarn
+- Node.js v18+
 - A Supabase project
 
 ### Installation
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/yourusername/st-refka-media-center.git
-   cd st-refka-media-center
-   ```
-
-2. **Install dependencies**
+1. **Install dependencies**
    ```bash
    npm install
    ```
 
-3. **Environment Setup**
-   Create a `.env` file in the root directory:
+2. **Environment setup**
+   Copy `.env.example` to `.env` and fill in your credentials:
    ```env
-   VITE_SUPABASE_URL=your_supabase_project_url
-   VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-   VITE_VAPID_PUBLIC_KEY=your_vapid_key_for_notifications (optional)
+   VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+   VITE_SUPABASE_ANON_KEY=your-anon-key
+   VITE_SITE_URL=http://localhost:3000
    ```
 
-4. **Run Development Server**
+3. **Run development server**
    ```bash
    npm run dev
    ```
 
-## 🗄️ Database Setup (Supabase)
+4. **Typecheck, test, and build**
+   ```bash
+   npm run typecheck
+   npm test
+   npm run build
+   ```
 
-Run the following SQL scripts in your Supabase SQL Editor to set up the necessary tables and triggers.
+## Database Setup (Supabase)
 
-### 1. Create Tables
+Run the full idempotent migration script in [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql) inside your Supabase SQL Editor (or via `supabase db push`). It sets up:
 
-```sql
--- Profiles table (extends Auth)
-create table public.profiles (
-  id uuid references auth.users not null primary key,
-  full_name text,
-  role text default 'user' check (role in ('admin', 'user')),
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
+- `profiles`, `media_items`, `church_events`, `video_comments`, `video_likes`, `user_favorites`
+- `handle_new_user()` trigger and `prevent_role_escalation()` security trigger
+- Strict Row-Level Security (RLS) policies on all tables
+- `load_media_with_stats` and `increment_media_views` RPCs
+- Realtime publication for `media_items`
 
--- Media Items
-create table public.media_items (
-  id uuid default gen_random_uuid() primary key,
-  youtube_id text not null,
-  title text not null,
-  description text,
-  category text,
-  thumbnail_url text,
-  views integer default 0,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
+### Deploy Admin Edge Function (for User Emails & Permanent Deletion)
 
--- Comments
-create table public.video_comments (
-  id uuid default gen_random_uuid() primary key,
-  video_id uuid references public.media_items(id) on delete cascade,
-  user_id uuid references public.profiles(id) on delete cascade,
-  content text not null,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  updated_at timestamp with time zone default timezone('utc'::text, now()) not null
-);
-
--- Likes
-create table public.video_likes (
-  video_id uuid references public.media_items(id) on delete cascade,
-  user_id uuid references public.profiles(id) on delete cascade,
-  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
-  primary key (video_id, user_id)
-);
+```bash
+supabase functions deploy admin-users
 ```
 
-### 2. Auto-Create Profiles Trigger
+## Production Go-Live Checklist
 
-Important for user management and comments to work correctly.
-
-```sql
--- Function to handle new user creation
-create or replace function public.handle_new_user()
-returns trigger as $$
-begin
-  insert into public.profiles (id, full_name, role)
-  values (new.id, coalesce(new.raw_user_meta_data->>'full_name', new.email), 'user');
-  return new;
-end;
-$$ language plpgsql security definer;
-
--- Trigger triggers on sign up
-create trigger on_auth_user_created
-  after insert on auth.users
-  for each row execute procedure public.handle_new_user();
-```
-
-### 3. Row Level Security (RLS)
-
-Enable RLS on all tables and add appropriate policies.
-
-```sql
--- Example: Allow public read access to media items
-alter table public.media_items enable row level security;
-create policy "Public items are viewable by everyone" on public.media_items for select using (true);
-```
-
-## 📱 PWA Information
-
-The application is PWA-ready.
-- **Manifest**: Located in `public/manifest.json`.
-- **Service Worker**: `public/sw.js` handles caching assets for offline use.
-- **Assets**: App icons are stored in `public/icons/`.
-
-## 🤝 Contributing
-
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
-## 📄 License
-
-Distributed under the MIT License.
+1. **Vercel Environment Variables**: Set `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_SITE_URL=https://your-domain.vercel.app`.
+2. **Supabase Auth Redirect URLs**:
+   - Site URL: `https://your-domain.vercel.app`
+   - Redirect URLs:
+     - `https://your-domain.vercel.app/auth/callback`
+     - `https://your-domain.vercel.app/auth/confirm`
+     - `https://your-domain.vercel.app/reset-password`
+3. **Custom SMTP in Supabase**: Configure a custom SMTP provider (Resend, Postmark, SendGrid, etc.) under **Authentication → Email** so sign-up confirmations and password resets are not blocked by Supabase's built-in email rate limit.
+4. **Google OAuth Consent Screen**: Set your Privacy Policy (`https://your-domain.vercel.app/privacy`) and Terms of Service (`https://your-domain.vercel.app/terms`) URLs in Google Cloud Console before publishing the OAuth app.
+5. **Initial Admin**: Promote your first admin account once in the Supabase SQL Editor:
+   ```sql
+   update public.profiles set role = 'admin' where id = 'YOUR_USER_UUID';
+   ```

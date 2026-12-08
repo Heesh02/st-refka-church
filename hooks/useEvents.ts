@@ -2,6 +2,20 @@ import { useEffect, useState } from 'react';
 import { ChurchEvent, User } from '../types';
 import { supabase } from '../supabaseClient';
 
+interface EventRow {
+  id: string;
+  title: string;
+  event_date: string;
+  created_at: string;
+}
+
+const mapEventRow = (row: EventRow): ChurchEvent => ({
+  id: row.id,
+  title: row.title,
+  eventDate: row.event_date,
+  createdAt: row.created_at,
+});
+
 export const useEvents = (currentUser: User | null) => {
   const [events, setEvents] = useState<ChurchEvent[]>([]);
 
@@ -19,18 +33,13 @@ export const useEvents = (currentUser: User | null) => {
         console.error('Error loading events', error);
         return;
       }
-      setEvents((data ?? []).map((row: any) => ({
-        id: row.id,
-        title: row.title,
-        eventDate: row.event_date,
-        createdAt: row.created_at,
-      })));
+      setEvents(((data as EventRow[] | null) ?? []).map(mapEventRow));
     };
     void loadEvents();
   }, [currentUser]);
 
   const addEvent = async (eventData: { title: string; eventDate: string }) => {
-    if (!currentUser) return;
+    if (!currentUser) throw new Error('Not signed in');
     const { data, error } = await supabase
       .from('church_events')
       .insert({
@@ -40,20 +49,30 @@ export const useEvents = (currentUser: User | null) => {
       })
       .select('id, title, event_date, created_at')
       .single();
-    if (error || !data) return;
-    setEvents((prev) => [...prev, {
-      id: data.id,
-      title: data.title,
-      eventDate: data.event_date,
-      createdAt: data.created_at,
-    }]);
+    if (error || !data) throw error || new Error('Failed to add event');
+    setEvents((prev) => [...prev, mapEventRow(data as EventRow)]);
+  };
+
+  const updateEvent = async (id: string, eventData: { title: string; eventDate: string }) => {
+    const { data, error } = await supabase
+      .from('church_events')
+      .update({
+        title: eventData.title,
+        event_date: eventData.eventDate,
+      })
+      .eq('id', id)
+      .select('id, title, event_date, created_at')
+      .single();
+    if (error || !data) throw error || new Error('Failed to update event');
+    const updated = mapEventRow(data as EventRow);
+    setEvents((prev) => prev.map((e) => (e.id === id ? updated : e)));
   };
 
   const deleteEvent = async (id: string) => {
     const { error } = await supabase.from('church_events').delete().eq('id', id);
-    if (error) return;
+    if (error) throw error;
     setEvents((prev) => prev.filter((e) => e.id !== id));
   };
 
-  return { events, addEvent, deleteEvent };
+  return { events, addEvent, updateEvent, deleteEvent };
 };

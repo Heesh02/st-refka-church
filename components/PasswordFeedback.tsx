@@ -4,7 +4,12 @@ import { motion } from 'framer-motion';
 interface PasswordFeedbackProps {
   password?: string;
   confirmPassword?: string;
-  t: any;
+  t: {
+    min8Chars: string;
+    letterAndNumber: string;
+    passwordsMatch: string;
+    passwordsDoNotMatch: string;
+  };
   showMatch?: boolean;
 }
 
