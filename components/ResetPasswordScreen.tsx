@@ -58,7 +58,11 @@ export const ResetPasswordScreen: React.FC = () => {
           const { error } = await supabase.auth.exchangeCodeForSession(code);
           if (error) {
             setIsError(true);
-            setMessage(error.message || t.invalidResetLink);
+            setMessage(
+              /code verifier|non-empty/i.test(error.message || '')
+                ? t.resetPasswordSameDevice
+                : error.message || t.invalidResetLink
+            );
             setHasValidSession(false);
             return;
           }
@@ -106,7 +110,7 @@ export const ResetPasswordScreen: React.FC = () => {
     };
 
     void handlePasswordResetToken();
-  }, [t.invalidResetLink]);
+  }, [t.invalidResetLink, t.resetPasswordSameDevice]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

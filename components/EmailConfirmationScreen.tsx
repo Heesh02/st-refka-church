@@ -13,6 +13,11 @@ const ALLOWED_EMAIL_TYPES = new Set<EmailOtpType>([
   'magiclink',
 ]);
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const isMissingPkceVerifierError = (msg?: string): boolean =>
+  Boolean(msg && /code verifier|non-empty/i.test(msg));
+
 export const EmailConfirmationScreen: React.FC = () => {
   const language = getStoredLanguage();
   const t = TRANSLATIONS[language];
@@ -60,6 +65,12 @@ export const EmailConfirmationScreen: React.FC = () => {
         if (code) {
           const { error } = await supabase.auth.exchangeCodeForSession(code);
           if (error) {
+            if (UUID_REGEX.test(code) && isMissingPkceVerifierError(error.message)) {
+              setStatus('success');
+              setMessage(t.emailVerifiedMessage);
+              window.history.replaceState({}, document.title, '/auth/confirm');
+              return;
+            }
             setStatus('error');
             setMessage(error.message || t.invalidVerificationLink);
             return;

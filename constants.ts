@@ -175,6 +175,7 @@ export const TRANSLATIONS = {
     passwordUpdatedLogin: 'Password updated successfully. You can now sign in with your new password.',
     failedToUpdatePassword: 'Failed to update password. Please try again.',
     invalidResetLink: 'Invalid or expired reset link. Please request a new password reset.',
+    resetPasswordSameDevice: 'Please open this password reset link in the same browser where you requested it, or request a new reset link from this device.',
     // Comments
     comments: 'Comments',
     noCommentsYet: 'No comments yet. Be the first to comment!',
@@ -400,6 +401,7 @@ export const TRANSLATIONS = {
     passwordUpdatedLogin: 'تم تحديث كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول بكلمة مرورك الجديدة.',
     failedToUpdatePassword: 'فشل تحديث كلمة المرور. يرجى المحاولة مرة أخرى.',
     invalidResetLink: 'رابط إعادة التعيين غير صالح أو منتهي الصلاحية. يرجى طلب رابط جديد.',
+    resetPasswordSameDevice: 'يرجى فتح رابط إعادة تعيين كلمة المرور من نفس المتصفح الذي طلبته منه، أو اطلب رابطاً جديداً من هذا الجهاز.',
     // Comments
     comments: 'التعليقات',
     noCommentsYet: 'لا توجد تعليقات بعد. كن أول من يعلق!',

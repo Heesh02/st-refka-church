@@ -137,4 +137,29 @@ describe('Auth recovery & confirmation screens', () => {
     expect(statusBanner.className).toContain('emerald');
     expect(statusBanner.className).not.toContain('text-red-400');
   });
+
+  it('EmailConfirmationScreen shows Email Verified! on cross-device PKCE verifier error with UUID code', async () => {
+    window.history.replaceState({}, '', '/auth/confirm?code=123e4567-e89b-12d3-a456-426614174000');
+    mockExchangeCodeForSession.mockResolvedValue({
+      data: { session: null },
+      error: { message: 'invalid request: both auth code and code verifier should be non-empty' },
+    });
+
+    render(<EmailConfirmationScreen />);
+
+    expect(await screen.findByText('Email Verified!')).toBeInTheDocument();
+    expect(screen.getByText(TRANSLATIONS.en.emailVerifiedMessage)).toBeInTheDocument();
+  });
+
+  it('ResetPasswordScreen shows friendly same-device message on missing PKCE verifier error', async () => {
+    window.history.replaceState({}, '', '/reset-password?code=123e4567-e89b-12d3-a456-426614174000');
+    mockExchangeCodeForSession.mockResolvedValue({
+      data: { session: null },
+      error: { message: 'invalid request: both auth code and code verifier should be non-empty' },
+    });
+
+    render(<ResetPasswordScreen />);
+
+    expect(await screen.findByText(TRANSLATIONS.en.resetPasswordSameDevice)).toBeInTheDocument();
+  });
 });
