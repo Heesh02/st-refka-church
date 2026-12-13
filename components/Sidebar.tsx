@@ -48,23 +48,23 @@ export const Sidebar: React.FC<SidebarProps> = ({ activeTab, setActiveTab, user,
             key={item.id}
             type="button"
             onClick={() => setActiveTab(item.id)}
-            className={`relative w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-all duration-300 ease-smooth group overflow-hidden ${
+            className={`relative w-full flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-xl transition-colors duration-200 ease-smooth group ${
               activeTab === item.id
-                ? 'text-zinc-900 dark:text-white shadow-sm border border-zinc-200 dark:border-zinc-800'
+                ? 'text-zinc-900 dark:text-white'
                 : 'text-zinc-500 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-900/50 hover:text-zinc-900 dark:hover:text-zinc-200'
             }`}
           >
             {activeTab === item.id && (
               <motion.div
                 layoutId="activeTabBg"
-                className="absolute inset-0 bg-zinc-100 dark:bg-zinc-900 -z-10"
+                className="absolute inset-0 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm pointer-events-none"
                 initial={false}
-                transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+                transition={{ type: 'spring', stiffness: 350, damping: 32 }}
               />
             )}
             <item.icon
               size={20}
-              className={`transition-colors duration-300 ${
+              className={`relative z-10 transition-colors duration-200 ${
                 activeTab === item.id
                   ? 'text-indigo-600 dark:text-indigo-500'
                   : 'text-zinc-400 dark:text-zinc-500 group-hover:text-zinc-600 dark:group-hover:text-zinc-300'
