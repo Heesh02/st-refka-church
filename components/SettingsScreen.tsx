@@ -1,13 +1,27 @@
 import React, { useState } from 'react';
-import { Moon, Sun, Globe, Check, User as UserIcon, Lock, ShieldCheck, Loader2 } from 'lucide-react';
+import { Moon, Sun, Globe, Check, User as UserIcon, Lock, ShieldCheck, Loader2, Bell, BellOff, Send } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Theme, Language, User } from '../types';
 import { TranslationSet } from '../constants';
 import { AuthResult } from '../hooks/useAuth';
+import { PushPermissionState, SubscribeResult, TestPushResult } from '../hooks/usePushNotifications';
 import { supabase } from '../supabaseClient';
 import { validatePassword } from '../utils/password';
 import { PasswordFeedback } from './PasswordFeedback';
 import { useToast } from './ToastProvider';
+
+export interface PushSettingsControl {
+  isSupported: boolean;
+  isIosInstallRequired: boolean;
+  isConfigured: boolean;
+  permission: PushPermissionState;
+  isSubscribed: boolean;
+  isLoading: boolean;
+  isSendingTest: boolean;
+  onEnable: () => Promise<SubscribeResult>;
+  onDisable: () => Promise<{ ok: boolean; error?: string }>;
+  onSendTest: () => Promise<TestPushResult>;
+}
 
 interface SettingsScreenProps {
   theme: Theme;
@@ -17,6 +31,7 @@ interface SettingsScreenProps {
   translations: TranslationSet;
   user: User;
   onUpdateProfileName: (newName: string) => Promise<AuthResult>;
+  pushNotifications?: PushSettingsControl;
 }
 
 export const SettingsScreen: React.FC<SettingsScreenProps> = ({
@@ -27,6 +42,7 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
   translations: t,
   user,
   onUpdateProfileName,
+  pushNotifications,
 }) => {
   const { showToast } = useToast();
   const [displayName, setDisplayName] = useState(user.name);
@@ -84,6 +100,42 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
       showToast(t.failedToUpdatePassword, 'error');
     } finally {
       setIsUpdatingPassword(false);
+    }
+  };
+
+  const handleTogglePush = async () => {
+    if (!pushNotifications || pushNotifications.isLoading) return;
+    if (pushNotifications.isSubscribed) {
+      const res = await pushNotifications.onDisable();
+      if (res.ok) {
+        showToast(t.pushDisabledSuccess, 'info');
+      } else {
+        showToast(res.error || t.pushDisableFailed, 'error');
+      }
+      return;
+    }
+
+    const res = await pushNotifications.onEnable();
+    if (res.ok) {
+      showToast(t.pushEnabledSuccess, 'success');
+    } else if (res.reason === 'ios_install_required') {
+      showToast(t.pushIosHint, 'info');
+    } else if (res.reason === 'permission_denied') {
+      showToast(t.pushBlockedHint, 'error');
+    } else if (res.reason === 'not_configured') {
+      showToast(t.pushNotConfigured, 'error');
+    } else {
+      showToast(res.error || t.pushEnableFailed, 'error');
+    }
+  };
+
+  const handleTestPush = async () => {
+    if (!pushNotifications || pushNotifications.isSendingTest) return;
+    const res = await pushNotifications.onSendTest();
+    if (res.ok) {
+      showToast(t.testPushSent, 'success');
+    } else {
+      showToast(res.error || t.testPushFailed, 'error');
     }
   };
 
@@ -196,6 +248,105 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Push Notifications Section */}
+        {pushNotifications && (
+          <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm">
+            <div className="p-6 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4">
+              <h2 className="text-lg font-semibold text-zinc-900 dark:text-white flex items-center gap-2">
+                <Bell size={20} /> {t.pushNotifications}
+              </h2>
+              <span
+                className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+                  pushNotifications.isSubscribed
+                    ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'
+                    : pushNotifications.permission === 'denied'
+                    ? 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300'
+                    : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                }`}
+              >
+                {pushNotifications.isSubscribed
+                  ? t.pushEnabled
+                  : pushNotifications.permission === 'denied'
+                  ? t.pushBlocked
+                  : !pushNotifications.isSupported
+                  ? t.pushUnsupported
+                  : t.pushDisabled}
+              </span>
+            </div>
+
+            <div className="p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <p className="font-medium text-zinc-900 dark:text-zinc-100">{t.pushNotifications}</p>
+                  <p className="text-sm text-zinc-500 dark:text-zinc-400">{t.pushNotificationsDesc}</p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  {pushNotifications.isSubscribed && (
+                    <button
+                      type="button"
+                      onClick={() => void handleTestPush()}
+                      disabled={pushNotifications.isSendingTest || pushNotifications.isLoading}
+                      className="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-sm font-medium text-zinc-700 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors disabled:opacity-50 flex items-center gap-2"
+                    >
+                      {pushNotifications.isSendingTest ? (
+                        <Loader2 className="animate-spin" size={16} />
+                      ) : (
+                        <Send size={16} />
+                      )}
+                      {t.sendTestPush}
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => void handleTogglePush()}
+                    disabled={
+                      pushNotifications.isLoading ||
+                      (!pushNotifications.isSubscribed &&
+                        (!pushNotifications.isSupported ||
+                          !pushNotifications.isConfigured ||
+                          pushNotifications.permission === 'denied'))
+                    }
+                    className={`px-4 py-2.5 rounded-xl text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 ${
+                      pushNotifications.isSubscribed
+                        ? 'bg-zinc-100 dark:bg-zinc-800 text-zinc-800 dark:text-zinc-200 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                        : 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                    }`}
+                  >
+                    {pushNotifications.isLoading ? (
+                      <Loader2 className="animate-spin" size={16} />
+                    ) : pushNotifications.isSubscribed ? (
+                      <BellOff size={16} />
+                    ) : (
+                      <Bell size={16} />
+                    )}
+                    {pushNotifications.isSubscribed ? t.disablePush : t.enablePush}
+                  </button>
+                </div>
+              </div>
+
+              {pushNotifications.isIosInstallRequired && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 rounded-xl px-3.5 py-2.5">
+                  {t.pushIosHint}
+                </p>
+              )}
+
+              {!pushNotifications.isIosInstallRequired && pushNotifications.permission === 'denied' && (
+                <p className="text-xs text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 rounded-xl px-3.5 py-2.5">
+                  {t.pushBlockedHint}
+                </p>
+              )}
+
+              {!pushNotifications.isConfigured && (
+                <p className="text-xs text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5">
+                  {t.pushNotConfigured}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Account Section */}
         <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-sm">

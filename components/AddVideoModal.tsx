@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { X, Link as LinkIcon, Film, Type, Loader2 } from 'lucide-react';
+import { X, Link as LinkIcon, Film, Type, Loader2, Bell } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Video, CATEGORIES, Category } from '../types';
 import { TranslationSet } from '../constants';
@@ -8,7 +8,10 @@ import { extractYoutubeId, getYoutubeThumbnail } from '../utils/youtube';
 interface AddVideoModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSave: (video: Omit<Video, 'id' | 'createdAt' | 'views'>) => Promise<void>;
+  onSave: (
+    video: Omit<Video, 'id' | 'createdAt' | 'views'>,
+    options?: { sendPush: boolean }
+  ) => Promise<void>;
   initialVideo?: Video | null;
   translations: TranslationSet;
 }
@@ -24,6 +27,7 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [category, setCategory] = useState<Category>('Sermons');
+  const [sendPush, setSendPush] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -37,11 +41,13 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({
       setDescription(initialVideo.description || '');
       const validCat = CATEGORIES.find((c) => c === initialVideo.category && c !== 'All');
       setCategory(validCat ?? 'Sermons');
+      setSendPush(false);
     } else {
       setUrl('');
       setTitle('');
       setDescription('');
       setCategory('Sermons');
+      setSendPush(true);
     }
     setErrorMsg(null);
   }, [isOpen, initialVideo]);
@@ -69,17 +75,21 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({
 
     setIsSaving(true);
     try {
-      await onSave({
-        youtubeId,
-        title: title.trim() || 'New Video',
-        description: description.trim() || '',
-        category,
-        thumbnail: getYoutubeThumbnail(youtubeId, 'maxresdefault'),
-      });
+      await onSave(
+        {
+          youtubeId,
+          title: title.trim() || 'New Video',
+          description: description.trim() || '',
+          category,
+          thumbnail: getYoutubeThumbnail(youtubeId, 'maxresdefault'),
+        },
+        { sendPush: isEditMode ? false : sendPush }
+      );
       setUrl('');
       setTitle('');
       setDescription('');
       setCategory('Sermons');
+      setSendPush(true);
       onClose();
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : t.failedToSave);
@@ -186,6 +196,21 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({
               className="w-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-zinc-900 dark:text-white placeholder:text-zinc-400 dark:placeholder:text-zinc-600 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition-all h-24 resize-none"
             />
           </div>
+
+          {!isEditMode && (
+            <label className="flex items-center gap-3 p-3 rounded-xl bg-zinc-100/80 dark:bg-zinc-900/80 border border-zinc-200 dark:border-zinc-800 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={sendPush}
+                onChange={(e) => setSendPush(e.target.checked)}
+                className="w-4 h-4 rounded border-zinc-300 dark:border-zinc-700 text-indigo-600 focus:ring-indigo-500"
+              />
+              <Bell size={16} className="text-indigo-500 shrink-0" />
+              <span className="text-sm text-zinc-700 dark:text-zinc-300">
+                {t.notifySubscribersOnAdd}
+              </span>
+            </label>
+          )}
 
           {errorMsg && (
             <p role="alert" className="text-xs text-red-500 bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">

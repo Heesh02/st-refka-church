@@ -27,6 +27,9 @@ interface MainLayoutProps {
   onNotificationClick: (notification: NotificationType) => void;
   onAddClick: () => void;
   topBanner?: React.ReactNode;
+  showPushPrompt?: boolean;
+  isPushLoading?: boolean;
+  onEnablePush?: () => void;
 }
 
 export const MainLayout: React.FC<MainLayoutProps> = ({
@@ -50,6 +53,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
   onNotificationClick,
   onAddClick,
   topBanner,
+  showPushPrompt = false,
+  isPushLoading = false,
+  onEnablePush,
 }) => {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isMobileSearchOpen, setIsMobileSearchOpen] = useState(false);
@@ -226,6 +232,9 @@ export const MainLayout: React.FC<MainLayoutProps> = ({
                   onNotificationClick={onNotificationClick}
                   translations={t}
                   language={language}
+                  showPushPrompt={showPushPrompt}
+                  isPushLoading={isPushLoading}
+                  onEnablePush={onEnablePush}
                 />
               </div>
 

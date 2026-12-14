@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Filter, Loader2 } from 'lucide-react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
@@ -18,7 +18,9 @@ import { useAuth } from './hooks/useAuth';
 import { useEvents } from './hooks/useEvents';
 import { useFavorites } from './hooks/useFavorites';
 import { useMedia } from './hooks/useMedia';
+import { usePushNotifications } from './hooks/usePushNotifications';
 import { Category, CATEGORIES, ChurchEvent, Language, Notification as NotificationType, Theme, Video } from './types';
+import { notifySubscribersOfNewVideo } from './utils/push';
 import {
   getStoredLanguage,
   getStoredNotifications,
@@ -140,6 +142,8 @@ const AppShell: React.FC = () => {
   } = useMedia(currentUser, setNotifications);
   const { events, addEvent, updateEvent, deleteEvent } = useEvents(currentUser);
   const { favoriteIds, toggleFavorite } = useFavorites(currentUser);
+  const push = usePushNotifications({ user: currentUser, language });
+  const deepLinkRefetchedRef = useRef<Set<string>>(new Set());
 
   // Load persisted notifications when user logs in
   useEffect(() => {
@@ -180,17 +184,38 @@ const AppShell: React.FC = () => {
     }
   }, [currentUser, isAdmin, activeTab, navigate]);
 
-  // Open deep-linked video `/video/:id` once videos are loaded
+  // Open deep-linked video `/video/:id` once videos are loaded (refetch once if missing)
   useEffect(() => {
-    if (!currentUser || videos.length === 0) return;
+    if (!currentUser) return;
     const match = location.pathname.match(/^\/video\/([^/]+)$/);
     if (!match) return;
-    const targetVideo = videos.find((v) => v.id === match[1]);
+    const targetId = match[1];
+    const targetVideo = videos.find((v) => v.id === targetId);
     if (targetVideo) {
       void playVideo(targetVideo);
+      return;
+    }
+    if (!isLoadingMedia && !deepLinkRefetchedRef.current.has(targetId)) {
+      deepLinkRefetchedRef.current.add(targetId);
+      void loadMedia();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentUser, location.pathname, videos.length]);
+  }, [currentUser, location.pathname, videos, isLoadingMedia]);
+
+  // Navigate when a push notification is clicked while the app is already open
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const handleSwMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: string; url?: string } | null;
+      if (data?.type === 'PUSH_NOTIFICATION_CLICK' && typeof data.url === 'string') {
+        navigate(data.url);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', handleSwMessage);
+    return () => {
+      navigator.serviceWorker.removeEventListener('message', handleSwMessage);
+    };
+  }, [navigate]);
 
   const filteredVideos = useMemo(() => {
     const query = searchQuery.toLowerCase();
@@ -310,6 +335,33 @@ const AppShell: React.FC = () => {
     }
   };
 
+  const handleLogoutWithPushCleanup = async () => {
+    await push.cleanupOnLogout();
+    await handleLogout();
+  };
+
+  const handleEnablePushFromDropdown = async () => {
+    const res = await push.subscribe();
+    if (res.ok) {
+      showToast(t.pushEnabledSuccess, 'success');
+    } else if (res.reason === 'ios_install_required') {
+      showToast(t.pushIosHint, 'info');
+    } else if (res.reason === 'permission_denied') {
+      showToast(t.pushBlockedHint, 'error');
+    } else if (res.reason === 'not_configured') {
+      showToast(t.pushNotConfigured, 'error');
+    } else {
+      showToast(res.error || t.pushEnableFailed, 'error');
+    }
+  };
+
+  const showPushPromptInDropdown =
+    push.isSupported &&
+    push.isConfigured &&
+    !push.isSubscribed &&
+    !push.isIosInstallRequired &&
+    push.permission !== 'denied';
+
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   if (isAuthChecking) {
@@ -340,7 +392,7 @@ const AppShell: React.FC = () => {
         isRtl={isRtl}
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        onLogout={handleLogout}
+        onLogout={handleLogoutWithPushCleanup}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
         unreadCount={unreadCount}
@@ -350,6 +402,11 @@ const AppShell: React.FC = () => {
         onMarkAsRead={handleMarkAsRead}
         onMarkAllAsRead={handleMarkAllAsRead}
         onNotificationClick={handleNotificationClick}
+        showPushPrompt={showPushPromptInDropdown}
+        isPushLoading={push.isLoading}
+        onEnablePush={() => {
+          void handleEnablePushFromDropdown();
+        }}
         topBanner={<OfflineBanner message={t.offlineMessage} />}
         onAddClick={() => {
           if (activeTab === 'events') {
@@ -447,6 +504,18 @@ const AppShell: React.FC = () => {
                   translations={t}
                   user={currentUser}
                   onUpdateProfileName={updateProfileName}
+                  pushNotifications={{
+                    isSupported: push.isSupported,
+                    isIosInstallRequired: push.isIosInstallRequired,
+                    isConfigured: push.isConfigured,
+                    permission: push.permission,
+                    isSubscribed: push.isSubscribed,
+                    isLoading: push.isLoading,
+                    isSendingTest: push.isSendingTest,
+                    onEnable: push.subscribe,
+                    onDisable: push.unsubscribe,
+                    onSendTest: push.sendTestPush,
+                  }}
                 />
               )}
 
@@ -553,13 +622,23 @@ const AppShell: React.FC = () => {
               setIsAddModalOpen(false);
               setEditingVideo(null);
             }}
-            onSave={async (videoData) => {
+            onSave={async (videoData, options) => {
               if (editingVideo) {
                 await updateVideo(editingVideo.id, videoData);
                 showToast(t.videoUpdated, 'success');
               } else {
-                await addVideo(currentUser.id, videoData);
+                const createdVideo = await addVideo(currentUser.id, videoData);
                 showToast(t.videoAdded, 'success');
+                if (options?.sendPush !== false) {
+                  void notifySubscribersOfNewVideo(createdVideo.id).then((res) => {
+                    if (res.sent > 0) {
+                      showToast(
+                        t.pushSentToDevices.replace('{count}', String(res.sent)),
+                        'info'
+                      );
+                    }
+                  });
+                }
               }
             }}
             translations={t}

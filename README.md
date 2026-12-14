@@ -62,11 +62,28 @@ Run the full idempotent migration script in [`supabase/migrations/001_initial_sc
 - `load_media_with_stats` and `increment_media_views` RPCs
 - Realtime publication for `media_items`
 
-### Deploy Admin Edge Function (for User Emails & Permanent Deletion)
+### Deploy Edge Functions
 
 ```bash
 supabase functions deploy admin-users
+supabase functions deploy send-video-push
 ```
+
+### Push Notifications (Web Push / VAPID)
+
+1. **Generate VAPID keys**:
+   ```bash
+   npm run generate:vapid
+   ```
+2. **Configure frontend public key** in `.env` and Vercel Environment Variables:
+   ```env
+   VITE_VAPID_PUBLIC_KEY=your-vapid-public-key
+   ```
+3. **Configure Supabase Edge Function secrets** (keep `VAPID_PRIVATE_KEY` secret):
+   ```bash
+   supabase secrets set VAPID_PUBLIC_KEY="..." VAPID_PRIVATE_KEY="..." VAPID_SUBJECT="mailto:admin@st-refka.church"
+   ```
+4. Users can enable/disable push notifications and send a test notification from **Settings** (or via the quick prompt in the notification bell dropdown). On iOS/iPadOS, install the PWA via **Share → Add to Home Screen** first.
 
 ## Production Go-Live Checklist
 

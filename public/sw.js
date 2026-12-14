@@ -65,3 +65,77 @@ self.addEventListener('fetch', (event) => {
   // Use Network-First for static assets and navigation, skipping auth/API endpoints
   event.respondWith(networkFirst(event.request));
 });
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  if (event.data) {
+    try {
+      payload = event.data.json();
+    } catch {
+      const text = event.data.text();
+      payload = { body: text };
+    }
+  }
+
+  const title = payload.title || 'St. Refka Media Center';
+  const options = {
+    body: payload.body || 'New content has been added to the library',
+    icon: payload.icon || '/icon-192.png',
+    badge: payload.badge || '/icon-192.png',
+    image: payload.image || undefined,
+    tag: payload.tag || 'st-refka-push',
+    renotify: true,
+    dir: payload.dir || 'auto',
+    lang: payload.lang || 'en',
+    data: {
+      url: typeof payload.url === 'string' ? payload.url : '/',
+      videoId: typeof payload.videoId === 'string' ? payload.videoId : undefined,
+    },
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+
+  const rawUrl = event.notification?.data?.url || '/';
+  const videoId = event.notification?.data?.videoId;
+
+  let targetUrl = `${self.location.origin}/`;
+  let targetPath = '/';
+  try {
+    const resolved = new URL(rawUrl, self.location.origin);
+    if (resolved.origin === self.location.origin) {
+      targetUrl = resolved.href;
+      targetPath = `${resolved.pathname}${resolved.search}${resolved.hash}`;
+    }
+  } catch {
+    // Fallback to root
+  }
+
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then(async (clientList) => {
+        for (const client of clientList) {
+          try {
+            if (new URL(client.url).origin === self.location.origin && 'focus' in client) {
+              await client.focus();
+              client.postMessage({
+                type: 'PUSH_NOTIFICATION_CLICK',
+                url: targetPath,
+                videoId,
+              });
+              return;
+            }
+          } catch {
+            // Ignore invalid client URL
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow(targetUrl);
+        }
+      })
+  );
+});

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { X, Video, Clock } from 'lucide-react';
+import { X, Video, Clock, Bell, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Language, Notification } from '../types';
 import { TranslationSet } from '../constants';
@@ -13,6 +13,9 @@ interface NotificationDropdownProps {
   onNotificationClick: (notification: Notification) => void;
   translations: TranslationSet;
   language: Language;
+  showPushPrompt?: boolean;
+  isPushLoading?: boolean;
+  onEnablePush?: () => void;
 }
 
 export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
@@ -24,6 +27,9 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
   onNotificationClick,
   translations: t,
   language,
+  showPushPrompt = false,
+  isPushLoading = false,
+  onEnablePush,
 }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const unreadCount = notifications.filter((n) => !n.read).length;
@@ -88,6 +94,26 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({
             </button>
           </div>
         </div>
+
+        {showPushPrompt && onEnablePush && (
+          <div className="p-3 bg-indigo-50/80 dark:bg-indigo-950/40 border-b border-indigo-100 dark:border-indigo-900/50 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Bell size={16} className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+              <p className="text-xs text-zinc-700 dark:text-zinc-300 leading-snug">
+                {t.pushQuickPrompt}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onEnablePush}
+              disabled={isPushLoading}
+              className="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium rounded-lg shrink-0 transition-colors disabled:opacity-50 flex items-center gap-1.5"
+            >
+              {isPushLoading && <Loader2 className="animate-spin" size={12} />}
+              {t.enablePush}
+            </button>
+          </div>
+        )}
 
         <div className="max-h-96 overflow-y-auto">
           {notifications.length === 0 ? (

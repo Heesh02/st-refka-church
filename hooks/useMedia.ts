@@ -153,7 +153,7 @@ export const useMedia = (
   const addVideo = async (
     currentUserId: string,
     newVideoData: Omit<Video, 'id' | 'createdAt' | 'views'>
-  ) => {
+  ): Promise<Video> => {
     const { data, error } = await supabase
       .from('media_items')
       .insert({
@@ -169,6 +169,7 @@ export const useMedia = (
     if (error) throw error;
     const newVideo = mapMediaRow(data as MediaItemRow);
     setVideos((prev) => (prev.some((v) => v.id === newVideo.id) ? prev : [newVideo, ...prev]));
+    return newVideo;
   };
 
   const updateVideo = async (
