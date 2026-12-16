@@ -77,16 +77,16 @@ self.addEventListener('push', (event) => {
     }
   }
 
-  const title = payload.title || 'St. Refka Media Center';
+  const title = payload.title || 'المركز الإعلامي لكنيسة القديسة رفقة';
   const options = {
-    body: payload.body || 'New content has been added to the library',
+    body: payload.body || 'تمت إضافة محتوى جديد إلى المكتبة',
     icon: payload.icon || '/icon-192.png',
     badge: payload.badge || '/icon-192.png',
     image: payload.image || undefined,
     tag: payload.tag || 'st-refka-push',
     renotify: true,
-    dir: payload.dir || 'auto',
-    lang: payload.lang || 'en',
+    dir: payload.dir || 'rtl',
+    lang: payload.lang || 'ar',
     data: {
       url: typeof payload.url === 'string' ? payload.url : '/',
       videoId: typeof payload.videoId === 'string' ? payload.videoId : undefined,

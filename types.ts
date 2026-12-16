@@ -22,9 +22,29 @@ export interface Comment {
   updatedAt: string;
 }
 
-export type Category = 'All' | 'Sermons' | 'Liturgies' | 'Bible Study' | 'El Hekaya' | 'Youth Meeting' | 'Ma3loma' | 'Kids';
+export interface VideoCategory {
+  id: string;
+  slug: string;
+  nameAr: string;
+  nameEn: string;
+  isDefault: boolean;
+  sortOrder: number;
+  createdAt: string;
+}
 
-export const CATEGORIES: Category[] = ['All', 'Sermons', 'Liturgies', 'Bible Study', 'El Hekaya', 'Youth Meeting', 'Ma3loma', 'Kids'];
+export const DEFAULT_VIDEO_CATEGORIES: VideoCategory[] = [
+  { id: 'default-sermons', slug: 'Sermons', nameAr: 'العظات', nameEn: 'Sermons', isDefault: true, sortOrder: 1, createdAt: '' },
+  { id: 'default-liturgies', slug: 'Liturgies', nameAr: 'القداسات', nameEn: 'Liturgies', isDefault: true, sortOrder: 2, createdAt: '' },
+  { id: 'default-bible-study', slug: 'Bible Study', nameAr: 'دراسة الكتاب المقدس', nameEn: 'Bible Study', isDefault: true, sortOrder: 3, createdAt: '' },
+  { id: 'default-el-hekaya', slug: 'El Hekaya', nameAr: 'الحكاية و ما فيها', nameEn: 'El Hekaya w Mafiha', isDefault: true, sortOrder: 4, createdAt: '' },
+  { id: 'default-youth-meeting', slug: 'Youth Meeting', nameAr: 'اجتماع الشباب', nameEn: 'Youth Meeting', isDefault: true, sortOrder: 5, createdAt: '' },
+  { id: 'default-ma3loma', slug: 'Ma3loma', nameAr: 'معلومة ع الماشي', nameEn: 'Ma3loma 3al Mashy', isDefault: true, sortOrder: 6, createdAt: '' },
+  { id: 'default-kids', slug: 'Kids', nameAr: 'الأطفال', nameEn: 'Kids', isDefault: true, sortOrder: 7, createdAt: '' },
+];
+
+export type Category = string;
+
+export const CATEGORIES: Category[] = ['All', ...DEFAULT_VIDEO_CATEGORIES.map((c) => c.slug)];
 
 export interface User {
   id: string;

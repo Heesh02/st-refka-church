@@ -1,6 +1,6 @@
 import React from 'react';
 import { ChevronLeft, ChevronRight, Filter, Heart } from 'lucide-react';
-import { Language, Video } from '../types';
+import { Language, Video, VideoCategory } from '../types';
 import { TranslationSet } from '../constants';
 import { VideoCard } from './VideoCard';
 import { VideoCardSkeleton } from './VideoCardSkeleton';
@@ -14,6 +14,7 @@ interface VideoGridProps {
   setCurrentPage: React.Dispatch<React.SetStateAction<number>>;
   t: TranslationSet;
   language: Language;
+  categories?: VideoCategory[];
   isAdmin: boolean;
   favoriteIds: string[];
   onPlay: (video: Video) => void | Promise<void>;
@@ -33,6 +34,7 @@ export const VideoGrid: React.FC<VideoGridProps> = ({
   setCurrentPage,
   t,
   language,
+  categories,
   isAdmin,
   favoriteIds,
   onPlay,
@@ -90,6 +92,7 @@ export const VideoGrid: React.FC<VideoGridProps> = ({
             onToggleFavorite={onToggleFavorite}
             t={t}
             language={language}
+            categories={categories}
           />
         ))}
       </div>

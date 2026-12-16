@@ -194,33 +194,6 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <button
                 type="button"
-                onClick={() => setLanguage('en')}
-                className={`relative flex items-center gap-4 p-4 rounded-xl border transition-all ${
-                  language === 'en'
-                    ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20 ring-1 ring-indigo-500'
-                    : 'border-zinc-200 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-indigo-700 bg-white dark:bg-zinc-950'
-                }`}
-              >
-                <span className="text-2xl" aria-hidden="true">🇺🇸</span>
-                <div className="text-start">
-                  <p
-                    className={`font-semibold ${
-                      language === 'en' ? 'text-indigo-700 dark:text-indigo-300' : 'text-zinc-900 dark:text-white'
-                    }`}
-                  >
-                    English
-                  </p>
-                  <p className="text-xs text-zinc-500">{t.englishSublabel}</p>
-                </div>
-                {language === 'en' && (
-                  <div className="absolute top-4 end-4 text-indigo-500">
-                    <Check size={18} />
-                  </div>
-                )}
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setLanguage('ar')}
                 className={`relative flex items-center gap-4 p-4 rounded-xl border transition-all ${
                   language === 'ar'
@@ -240,6 +213,33 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({
                   <p className="text-xs text-zinc-500">{t.arabicSublabel}</p>
                 </div>
                 {language === 'ar' && (
+                  <div className="absolute top-4 end-4 text-indigo-500">
+                    <Check size={18} />
+                  </div>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setLanguage('en')}
+                className={`relative flex items-center gap-4 p-4 rounded-xl border transition-all ${
+                  language === 'en'
+                    ? 'border-indigo-500 bg-indigo-50 dark:bg-indigo-900/20 ring-1 ring-indigo-500'
+                    : 'border-zinc-200 dark:border-zinc-800 hover:border-indigo-300 dark:hover:border-indigo-700 bg-white dark:bg-zinc-950'
+                }`}
+              >
+                <span className="text-2xl" aria-hidden="true">🇺🇸</span>
+                <div className="text-start">
+                  <p
+                    className={`font-semibold ${
+                      language === 'en' ? 'text-indigo-700 dark:text-indigo-300' : 'text-zinc-900 dark:text-white'
+                    }`}
+                  >
+                    English
+                  </p>
+                  <p className="text-xs text-zinc-500">{t.englishSublabel}</p>
+                </div>
+                {language === 'en' && (
                   <div className="absolute top-4 end-4 text-indigo-500">
                     <Check size={18} />
                   </div>

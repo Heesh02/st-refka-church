@@ -1,14 +1,16 @@
 import React, { useEffect, useRef } from 'react';
 import { X, ExternalLink, Heart, Bookmark, MessageCircle, Share2 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { Language, Video } from '../types';
+import { Language, Video, VideoCategory } from '../types';
 import { TranslationSet } from '../constants';
+import { getCategoryLabel } from '../utils/categories';
 
 interface VideoModalProps {
   video: Video | null;
   onClose: () => void;
   t: TranslationSet;
   language: Language;
+  categories?: VideoCategory[];
   isFavorite?: boolean;
   onLike?: (videoId: string, isLiked: boolean) => void;
   onToggleFavorite?: (videoId: string) => void;
@@ -21,6 +23,7 @@ export const VideoModal: React.FC<VideoModalProps> = ({
   onClose,
   t,
   language,
+  categories,
   isFavorite = false,
   onLike,
   onToggleFavorite,
@@ -46,7 +49,7 @@ export const VideoModal: React.FC<VideoModalProps> = ({
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const embedUrl = `https://www.youtube.com/embed/${video.youtubeId}?autoplay=1&origin=${origin}&rel=0&modestbranding=1`;
-  const categoryLabel = t.categories[video.category as keyof typeof t.categories] ?? video.category;
+  const categoryLabel = getCategoryLabel(video.category, language, categories, t);
   const locale = language === 'ar' ? 'ar-EG' : 'en-US';
 
   return (

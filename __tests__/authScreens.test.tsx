@@ -33,6 +33,7 @@ import { AuthScreen } from '../components/AuthScreen';
 describe('Auth recovery & confirmation screens', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     window.history.replaceState({}, '', '/');
     mockSignOut.mockResolvedValue({ error: null });
   });
@@ -44,10 +45,12 @@ describe('Auth recovery & confirmation screens', () => {
     render(<ResetPasswordScreen />);
 
     await waitFor(() => {
-      expect(screen.queryByText(TRANSLATIONS.en.verifyingResetLink)).not.toBeInTheDocument();
+      expect(screen.queryByText(TRANSLATIONS.ar.verifyingResetLink)).not.toBeInTheDocument();
     });
-    expect(screen.getByText(TRANSLATIONS.en.invalidResetLink)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: TRANSLATIONS.en.backToSignIn })).toBeInTheDocument();
+    expect(document.documentElement.dir).toBe('rtl');
+    expect(document.documentElement.lang).toBe('ar');
+    expect(screen.getByText(TRANSLATIONS.ar.invalidResetLink)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: TRANSLATIONS.ar.backToSignIn })).toBeInTheDocument();
   });
 
   it('ResetPasswordScreen calls exchangeCodeForSession for ?code=... and shows error if invalid', async () => {
@@ -77,7 +80,7 @@ describe('Auth recovery & confirmation screens', () => {
     await waitFor(() => {
       expect(mockExchangeCodeForSession).toHaveBeenCalledWith('test-code');
     });
-    expect(await screen.findByText('Verification Failed')).toBeInTheDocument();
+    expect(await screen.findByText(TRANSLATIONS.ar.verificationFailedTitle)).toBeInTheDocument();
     expect(screen.getByText('Code expired')).toBeInTheDocument();
   });
 
@@ -94,7 +97,7 @@ describe('Auth recovery & confirmation screens', () => {
 
     render(<EmailConfirmationScreen />);
 
-    expect(await screen.findByText('Email Verified!')).toBeInTheDocument();
+    expect(await screen.findByText(TRANSLATIONS.ar.emailVerifiedTitle)).toBeInTheDocument();
     expect(mockSignOut).toHaveBeenCalled();
   });
 
@@ -147,8 +150,8 @@ describe('Auth recovery & confirmation screens', () => {
 
     render(<EmailConfirmationScreen />);
 
-    expect(await screen.findByText('Email Verified!')).toBeInTheDocument();
-    expect(screen.getByText(TRANSLATIONS.en.emailVerifiedMessage)).toBeInTheDocument();
+    expect(await screen.findByText(TRANSLATIONS.ar.emailVerifiedTitle)).toBeInTheDocument();
+    expect(screen.getByText(TRANSLATIONS.ar.emailVerifiedMessage)).toBeInTheDocument();
   });
 
   it('ResetPasswordScreen shows friendly same-device message on missing PKCE verifier error', async () => {
@@ -160,6 +163,6 @@ describe('Auth recovery & confirmation screens', () => {
 
     render(<ResetPasswordScreen />);
 
-    expect(await screen.findByText(TRANSLATIONS.en.resetPasswordSameDevice)).toBeInTheDocument();
+    expect(await screen.findByText(TRANSLATIONS.ar.resetPasswordSameDevice)).toBeInTheDocument();
   });
 });

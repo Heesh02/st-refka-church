@@ -29,7 +29,7 @@ export const getStoredLanguage = (): Language => {
   } catch {
     // Ignore storage errors
   }
-  return 'en';
+  return 'ar';
 };
 
 export const setStoredLanguage = (language: Language): void => {

@@ -29,7 +29,7 @@ const buildVideoPayload = (
   video: { id: string; title: string; thumbnail_url: string | null },
   language: string | null
 ) => {
-  const isArabic = language === 'ar';
+  const isArabic = language !== 'en';
   return {
     title: isArabic ? 'تمت إضافة فيديو جديد' : 'New Video Added',
     body: isArabic
@@ -47,7 +47,7 @@ const buildVideoPayload = (
 };
 
 const buildTestPayload = (language: string | null) => {
-  const isArabic = language === 'ar';
+  const isArabic = language !== 'en';
   return {
     title: isArabic ? 'المركز الإعلامي لكنيسة القديسة رفقة' : 'St. Refka Media Center',
     body: isArabic

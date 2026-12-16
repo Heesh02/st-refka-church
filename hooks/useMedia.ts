@@ -85,8 +85,8 @@ export const useMedia = (
             {
               id: `notif-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
               type: 'new_video',
-              title: 'New Video Added',
-              message: `${newVideo.title} has been added to the library`,
+              title: 'تمت إضافة فيديو جديد',
+              message: `تمت إضافة ${newVideo.title} إلى المكتبة`,
               videoTitle: newVideo.title,
               videoId: newVideo.id,
               read: false,

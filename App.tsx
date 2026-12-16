@@ -1,7 +1,8 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Filter, Loader2 } from 'lucide-react';
+import { Filter, Loader2, Plus } from 'lucide-react';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { AddCategoryModal } from './components/AddCategoryModal';
 import { AddEventModal } from './components/AddEventModal';
 import { AddVideoModal } from './components/AddVideoModal';
 import { AuthScreen } from './components/AuthScreen';
@@ -15,11 +16,13 @@ import { VideoGrid } from './components/VideoGrid';
 import { VideoModal } from './components/VideoModal';
 import { TRANSLATIONS } from './constants';
 import { useAuth } from './hooks/useAuth';
+import { useCategories } from './hooks/useCategories';
 import { useEvents } from './hooks/useEvents';
 import { useFavorites } from './hooks/useFavorites';
 import { useMedia } from './hooks/useMedia';
 import { usePushNotifications } from './hooks/usePushNotifications';
-import { Category, CATEGORIES, ChurchEvent, Language, Notification as NotificationType, Theme, Video } from './types';
+import { Category, ChurchEvent, Language, Notification as NotificationType, Theme, Video } from './types';
+import { getCategoryLabel } from './utils/categories';
 import { notifySubscribersOfNewVideo } from './utils/push';
 import {
   getStoredLanguage,
@@ -88,6 +91,7 @@ const AppShell: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingVideo, setEditingVideo] = useState<Video | null>(null);
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
   const [isAddEventModalOpen, setIsAddEventModalOpen] = useState(false);
   const [editingEvent, setEditingEvent] = useState<ChurchEvent | null>(null);
   const [commentVideo, setCommentVideo] = useState<Video | null>(null);
@@ -141,9 +145,15 @@ const AppShell: React.FC = () => {
     likeVideo,
   } = useMedia(currentUser, setNotifications);
   const { events, addEvent, updateEvent, deleteEvent } = useEvents(currentUser);
+  const { categories, addCategory, deleteCategory } = useCategories(currentUser);
   const { favoriteIds, toggleFavorite } = useFavorites(currentUser);
   const push = usePushNotifications({ user: currentUser, language });
   const deepLinkRefetchedRef = useRef<Set<string>>(new Set());
+
+  const handleLanguageChange = (nextLang: Language) => {
+    setLanguage(nextLang);
+    setStoredLanguage(nextLang);
+  };
 
   // Load persisted notifications when user logs in
   useEffect(() => {
@@ -168,8 +178,13 @@ const AppShell: React.FC = () => {
   useEffect(() => {
     document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
     document.documentElement.lang = language;
-    setStoredLanguage(language);
   }, [language]);
+
+  useEffect(() => {
+    if (selectedCategory !== 'All' && !categories.some((c) => c.slug === selectedCategory)) {
+      setSelectedCategory('All');
+    }
+  }, [categories, selectedCategory]);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -377,7 +392,7 @@ const AppShell: React.FC = () => {
         onGoogleSignIn={handleGoogleSignIn}
         translations={t}
         language={language}
-        onLanguageChange={setLanguage}
+        onLanguageChange={handleLanguageChange}
       />
     );
   }
@@ -446,8 +461,8 @@ const AppShell: React.FC = () => {
           </div>
 
           {activeTab === 'library' && (
-            <div className="flex gap-2 bg-zinc-100 dark:bg-zinc-900/50 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-x-auto max-w-full">
-              {CATEGORIES.map((cat) => (
+            <div className="flex items-center gap-2 bg-zinc-100 dark:bg-zinc-900/50 p-1 rounded-xl border border-zinc-200 dark:border-zinc-800 overflow-x-auto max-w-full">
+              {(['All', ...categories.map((c) => c.slug)] as Category[]).map((cat) => (
                 <button
                   key={cat}
                   type="button"
@@ -458,9 +473,20 @@ const AppShell: React.FC = () => {
                       : 'text-zinc-500 hover:text-zinc-700 dark:hover:text-zinc-300 hover:bg-zinc-200/50 dark:hover:bg-zinc-800/50'
                   }`}
                 >
-                  {t.categories[cat]}
+                  {getCategoryLabel(cat, language, categories, t)}
                 </button>
               ))}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryModalOpen(true)}
+                  title={t.addCategory}
+                  aria-label={t.addCategory}
+                  className="px-2.5 py-2 rounded-lg text-sm font-medium text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors shrink-0 flex items-center gap-1"
+                >
+                  <Plus size={16} />
+                </button>
+              )}
             </div>
           )}
 
@@ -500,7 +526,7 @@ const AppShell: React.FC = () => {
                   theme={theme}
                   language={language}
                   setTheme={setTheme}
-                  setLanguage={setLanguage}
+                  setLanguage={handleLanguageChange}
                   translations={t}
                   user={currentUser}
                   onUpdateProfileName={updateProfileName}
@@ -520,7 +546,12 @@ const AppShell: React.FC = () => {
               )}
 
               {isAdmin && activeTab === 'dashboard' && (
-                <DashboardScreen videos={videos} translations={t} />
+                <DashboardScreen
+                  videos={videos}
+                  translations={t}
+                  categories={categories}
+                  language={language}
+                />
               )}
 
               {isAdmin && activeTab === 'users' && (
@@ -566,6 +597,7 @@ const AppShell: React.FC = () => {
               setCurrentPage={setCurrentPage}
               t={t}
               language={language}
+              categories={categories}
               isAdmin={isAdmin}
               favoriteIds={favoriteIds}
               onPlay={playVideo}
@@ -601,6 +633,7 @@ const AppShell: React.FC = () => {
             }}
             t={t}
             language={language}
+            categories={categories}
             isFavorite={favoriteIds.includes(playingVideo.id)}
             onLike={(videoId, isLiked) => {
               void likeVideo(videoId, isLiked, currentUser.id);
@@ -618,6 +651,9 @@ const AppShell: React.FC = () => {
           <AddVideoModal
             isOpen={isAddModalOpen}
             initialVideo={editingVideo}
+            categories={categories}
+            language={language}
+            onAddCategory={isAdmin ? addCategory : undefined}
             onClose={() => {
               setIsAddModalOpen(false);
               setEditingVideo(null);
@@ -642,6 +678,17 @@ const AppShell: React.FC = () => {
               }
             }}
             translations={t}
+          />
+        )}
+        {isAdmin && isCategoryModalOpen && (
+          <AddCategoryModal
+            isOpen={isCategoryModalOpen}
+            onClose={() => setIsCategoryModalOpen(false)}
+            categories={categories}
+            onAddCategory={addCategory}
+            onDeleteCategory={deleteCategory}
+            translations={t}
+            language={language}
           />
         )}
         {isAddEventModalOpen && (

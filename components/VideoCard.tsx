@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Play, Eye, Trash2, Heart, MessageCircle, Share2, Bookmark, Pencil } from 'lucide-react';
-import { Language, Video } from '../types';
+import { Language, Video, VideoCategory } from '../types';
 import { TranslationSet } from '../constants';
+import { getCategoryLabel } from '../utils/categories';
 import { getYoutubeThumbnail } from '../utils/youtube';
 import { useToast } from './ToastProvider';
 
@@ -16,6 +17,7 @@ interface VideoCardProps {
   onToggleFavorite?: (videoId: string) => void;
   t: TranslationSet;
   language: Language;
+  categories?: VideoCategory[];
 }
 
 export const VideoCard: React.FC<VideoCardProps> = ({
@@ -29,6 +31,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
   onToggleFavorite,
   t,
   language,
+  categories,
 }) => {
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [thumbnailSrc, setThumbnailSrc] = useState(
@@ -147,7 +150,7 @@ export const VideoCard: React.FC<VideoCardProps> = ({
     }
   };
 
-  const categoryLabel = t.categories[video.category as keyof typeof t.categories] ?? video.category;
+  const categoryLabel = getCategoryLabel(video.category, language, categories, t);
   const supportsNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
   const locale = language === 'ar' ? 'ar-EG' : 'en-US';
 

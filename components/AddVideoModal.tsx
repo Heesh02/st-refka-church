@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { X, Link as LinkIcon, Film, Type, Loader2, Bell } from 'lucide-react';
+import { X, Link as LinkIcon, Film, Type, Loader2, Bell, Plus } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { Video, CATEGORIES, Category } from '../types';
+import { Video, Category, Language, VideoCategory, DEFAULT_VIDEO_CATEGORIES } from '../types';
 import { TranslationSet } from '../constants';
+import { getCategoryLabel } from '../utils/categories';
 import { extractYoutubeId, getYoutubeThumbnail } from '../utils/youtube';
 
 interface AddVideoModalProps {
@@ -13,6 +14,9 @@ interface AddVideoModalProps {
     options?: { sendPush: boolean }
   ) => Promise<void>;
   initialVideo?: Video | null;
+  categories?: VideoCategory[];
+  language?: Language;
+  onAddCategory?: (input: { nameAr: string; nameEn?: string }) => Promise<VideoCategory>;
   translations: TranslationSet;
 }
 
@@ -21,15 +25,24 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({
   onClose,
   onSave,
   initialVideo = null,
+  categories = DEFAULT_VIDEO_CATEGORIES,
+  language = 'ar',
+  onAddCategory,
   translations: t,
 }) => {
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [category, setCategory] = useState<Category>('Sermons');
+  const [category, setCategory] = useState<Category>(categories[0]?.slug ?? 'Sermons');
   const [sendPush, setSendPush] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+
+  const [isAddingCategory, setIsAddingCategory] = useState(false);
+  const [newCatAr, setNewCatAr] = useState('');
+  const [newCatEn, setNewCatEn] = useState('');
+  const [catError, setCatError] = useState<string | null>(null);
+  const [isSavingCat, setIsSavingCat] = useState(false);
 
   const isEditMode = Boolean(initialVideo);
 
@@ -39,17 +52,21 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({
       setUrl(`https://www.youtube.com/watch?v=${initialVideo.youtubeId}`);
       setTitle(initialVideo.title);
       setDescription(initialVideo.description || '');
-      const validCat = CATEGORIES.find((c) => c === initialVideo.category && c !== 'All');
-      setCategory(validCat ?? 'Sermons');
+      setCategory(initialVideo.category || categories[0]?.slug || 'Sermons');
       setSendPush(false);
     } else {
       setUrl('');
       setTitle('');
       setDescription('');
-      setCategory('Sermons');
+      setCategory(categories[0]?.slug ?? 'Sermons');
       setSendPush(true);
     }
+    setIsAddingCategory(false);
+    setNewCatAr('');
+    setNewCatEn('');
+    setCatError(null);
     setErrorMsg(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialVideo]);
 
   useEffect(() => {
@@ -62,6 +79,30 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({
   }, [isOpen, isSaving, onClose]);
 
   if (!isOpen) return null;
+
+  const handleInlineAddCategory = async () => {
+    if (!onAddCategory || isSavingCat) return;
+    setCatError(null);
+    setIsSavingCat(true);
+    try {
+      const created = await onAddCategory({ nameAr: newCatAr, nameEn: newCatEn });
+      setCategory(created.slug);
+      setNewCatAr('');
+      setNewCatEn('');
+      setIsAddingCategory(false);
+    } catch (err) {
+      if (err instanceof Error) {
+        if (err.message === 'CATEGORY_NAME_REQUIRED') setCatError(t.categoryNameRequired);
+        else if (err.message === 'CATEGORY_RESERVED') setCatError(t.categoryReservedName);
+        else if (err.message === 'CATEGORY_DUPLICATE') setCatError(t.categoryAlreadyExists);
+        else setCatError(err.message);
+      } else {
+        setCatError(t.failedToAddCategory);
+      }
+    } finally {
+      setIsSavingCat(false);
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -167,21 +208,102 @@ export const AddVideoModal: React.FC<AddVideoModalProps> = ({
               <Film size={14} /> {t.category}
             </label>
             <div className="grid grid-cols-3 gap-2">
-              {CATEGORIES.filter((c) => c !== 'All').map((cat) => (
+              {categories.map((cat) => (
                 <button
-                  key={cat}
+                  key={cat.id}
                   type="button"
-                  onClick={() => setCategory(cat)}
-                  className={`px-3 py-2 rounded-lg text-xs font-medium border transition-all ${
-                    category === cat
+                  onClick={() => setCategory(cat.slug)}
+                  className={`px-3 py-2 rounded-lg text-xs font-medium border transition-all truncate ${
+                    category === cat.slug
                       ? 'bg-indigo-600 border-indigo-500 text-white'
                       : 'bg-zinc-100 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800'
                   }`}
                 >
-                  {t.categories[cat]}
+                  {getCategoryLabel(cat.slug, language, categories, t)}
                 </button>
               ))}
+              {onAddCategory && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAddingCategory((prev) => !prev);
+                    setCatError(null);
+                  }}
+                  className="px-3 py-2 rounded-lg text-xs font-medium border border-dashed border-indigo-400/60 dark:border-indigo-500/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-all flex items-center justify-center gap-1"
+                >
+                  <Plus size={14} />
+                  <span className="truncate">{t.addCategory}</span>
+                </button>
+              )}
             </div>
+
+            {isAddingCategory && onAddCategory && (
+              <div
+                role="group"
+                aria-label={t.newCategory}
+                className="mt-2 p-3 rounded-xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2.5"
+              >
+                <input
+                  type="text"
+                  maxLength={80}
+                  dir="rtl"
+                  value={newCatAr}
+                  onChange={(e) => setNewCatAr(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleInlineAddCategory();
+                    }
+                  }}
+                  placeholder={t.categoryNameArPlaceholder}
+                  aria-label={t.categoryNameAr}
+                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500"
+                />
+                <input
+                  type="text"
+                  maxLength={80}
+                  dir="ltr"
+                  value={newCatEn}
+                  onChange={(e) => setNewCatEn(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleInlineAddCategory();
+                    }
+                  }}
+                  placeholder={`${t.categoryNameEnPlaceholder} (${t.optional})`}
+                  aria-label={t.categoryNameEn}
+                  className="w-full bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:border-indigo-500"
+                />
+                {catError && (
+                  <p role="alert" className="text-xs text-red-500">
+                    {catError}
+                  </p>
+                )}
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={isSavingCat}
+                    onClick={() => {
+                      setIsAddingCategory(false);
+                      setCatError(null);
+                    }}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-800"
+                  >
+                    {t.cancel}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingCat || !newCatAr.trim()}
+                    onClick={() => void handleInlineAddCategory()}
+                    className="px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white disabled:opacity-50 flex items-center gap-1.5"
+                  >
+                    {isSavingCat && <Loader2 className="animate-spin" size={12} />}
+                    {t.save}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">

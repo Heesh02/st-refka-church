@@ -1,14 +1,22 @@
 import React from 'react';
 import { Heart, MessageCircle } from 'lucide-react';
-import { CATEGORIES, Video } from '../types';
+import { DEFAULT_VIDEO_CATEGORIES, Language, Video, VideoCategory } from '../types';
 import { TranslationSet } from '../constants';
+import { getCategoryLabel } from '../utils/categories';
 
 interface DashboardScreenProps {
   videos: Video[];
   translations: TranslationSet;
+  categories?: VideoCategory[];
+  language?: Language;
 }
 
-export const DashboardScreen: React.FC<DashboardScreenProps> = ({ videos, translations: t }) => {
+export const DashboardScreen: React.FC<DashboardScreenProps> = ({
+  videos,
+  translations: t,
+  categories = DEFAULT_VIDEO_CATEGORIES,
+  language = 'ar',
+}) => {
   const totalItems = videos.length;
   const totalViews = videos.reduce((acc, curr) => acc + (curr.views || 0), 0);
   const totalLikes = videos.reduce((acc, curr) => acc + (curr.likesCount || 0), 0);
@@ -20,9 +28,10 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ videos, transl
   const recentVideos = [...videos]
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .slice(0, 3);
-  const categoryCounts = CATEGORIES.filter((c) => c !== 'All').map((category) => ({
-    category,
-    count: videos.filter((v) => v.category === category).length,
+  const categoryCounts = categories.map((cat) => ({
+    slug: cat.slug,
+    label: getCategoryLabel(cat.slug, language, categories, t),
+    count: videos.filter((v) => v.category === cat.slug).length,
   }));
 
   return (
@@ -92,11 +101,9 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({ videos, transl
         <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-6 rounded-2xl shadow-sm">
           <p className="text-zinc-500 text-xs font-semibold uppercase tracking-wider mb-3">{t.byCategory}</p>
           <div className="space-y-2">
-            {categoryCounts.map(({ category, count }) => (
-              <div key={category} className="flex items-center justify-between text-sm">
-                <span className="text-zinc-600 dark:text-zinc-300">
-                  {t.categories[category as keyof typeof t.categories]}
-                </span>
+            {categoryCounts.map(({ slug, label, count }) => (
+              <div key={slug} className="flex items-center justify-between text-sm">
+                <span className="text-zinc-600 dark:text-zinc-300">{label}</span>
                 <span className="font-medium">{count}</span>
               </div>
             ))}
